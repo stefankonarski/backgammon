@@ -1,7 +1,7 @@
 import { t } from './i18n.js'
 import {
   type Game, type Position, type Side, type Choice, legalTurns, canDouble, characters, commit, cpu, defaultOpponent,
-  human, isOpponent, newGame, offer, other, respond, roll
+  human, isMatchLength, resign, isOpponent, newGame, offer, other, respond, roll
 } from './game.js'
 import { bracket, entrants, rounds } from './tournament.js'
 
@@ -56,7 +56,7 @@ function validateCup(g: Game) {
 // emits the implicit wait event, so compare the entire generated event span.
 export function replay(saved: Game, collect = true) {
   check(saved.finishedAt === undefined || (Number.isSafeInteger(saved.finishedAt) && saved.finishedAt > 0 && saved.finishedAt <= 8640000000000000))
-  check(saved.version === 1 && validId(saved.id) && validId(saved.match) && [0,5,7].includes(saved.target))
+  check(saved.version === 1 && validId(saved.id) && validId(saved.match) && (saved.target === 0 || isMatchLength(saved.target)))
   check(Number.isSafeInteger(saved.number) && saved.number >= 1 && (saved.number === 1) === (saved.id === saved.match))
   check(saved.color === undefined || saved.color === 'white' || saved.color === 'black')
   check(saved.opponent === undefined || isOpponent(saved.opponent))
@@ -103,6 +103,9 @@ export function replay(saved: Game, collect = true) {
         })
         break
       }
+      case 'resign':
+        resign(state,event.level)
+        break
       case 'move':
         check(Array.isArray(event.steps) && event.steps.length <= 4 && event.steps.every(step =>
           Number.isInteger(step.die) && Number.isInteger(step.from) && Number.isInteger(step.to)))

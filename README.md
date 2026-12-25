@@ -22,10 +22,14 @@ For a phone on a trusted LAN, create a local `.env` file with `BACKGAMMON_BIND=1
 
 ## Your first game
 
-1. Choose **New game**. Select free play, a five-point match or a knockout tournament. Choose your checker color and difficulty. Mika plays the top-rated move, Juna favors hits and gammons, and Theo covers blots and builds anchors.
+1. Choose **New game**. Select free play, a match to 1, 3, 5, 7, 9, 11 or 15 points, or a knockout tournament. Choose your checker color and difficulty. Mika plays the top-rated move, Juna favors hits and gammons, and Theo covers blots and builds anchors.
 2. Roll the dice. Your opening die is on the left. The higher roll starts with both numbers. Roll again on a tie.
-3. Select a checker. Gold dots mark single steps. A turquoise **+** marks two consecutive steps with the same checker when the result is unambiguous. For example, with 6–4 from point 24, you can choose 18, 20 or 14. If the two routes hit different checkers, choose the intermediate point yourself.
-4. Use **Undo** to take back one step or **Confirm move** to finish. Before rolling, you can offer a double when the cube and match score allow it. The Crawford rule applies in matches.
+3. Drag a checker to a highlighted destination or tap the checker and then its destination. On doubles the number at each destination tells you how many steps you will play. Gold dots mark single steps. A turquoise **+** marks two consecutive steps with the same checker when the result is unambiguous. For example, with 6–4 from point 24, you can choose 18, 20 or 14. If the two routes hit different checkers, choose the intermediate point yourself.
+4. Use **Preview** to replay your turn before confirming it. With reduced motion enabled, advance one step at a time. Use **Undo** to take back one step or **Confirm move** to finish. Before rolling, you can offer a double when the cube and match score allow it. The Crawford rule applies in matches.
+
+Under **New game → Settings** or **? → Settings**, choose the computer’s move speed and optionally enable automatic forced moves. You still confirm each turn and can undo individual steps.
+
+On your turn, before moving a checker, **Offer resignation** shows the points you would lose at the current cube value. The computer accepts the highest available loss or any offer that wins the match. If it declines, you keep your roll.
 
 White plays from the upper right to the lower right. Black plays from the upper left to the lower left. Your points run from 24 to 1 in either view. Tap **3D** to change perspective or **?** for help and response times. If WebGL 2 is unavailable, the tilted board uses CSS checkers.
 
@@ -52,6 +56,8 @@ Enable **Live coach** before starting a match or tournament. When a decision cos
 ## Review and practice
 
 At the end of each match game, the review highlights up to three mistakes across different topics. To revisit a match, open **History & archive → Archive & statistics**, select a match and choose **Analyze match**. Compare your move with alternatives or practice the position on a copy of the board. Free play has no match target and does not receive a match analysis.
+
+The browser saves each successful batch of up to eight decisions. After an interruption, reopen the match and start the analysis again to resume. Reports are reused when the game record, engine version, search depths and report format match. Only complete games contribute to your profile.
 
 GNU Backgammon evaluates checker plays at zero ply and cube decisions at two plies. Losses are differences in estimated match winning chances, in percentage points (pp). For instance, a drop from 52% to 50% costs 2 pp. The 0.5 pp threshold for mistakes is a coaching convention.
 

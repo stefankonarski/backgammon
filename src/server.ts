@@ -1,7 +1,8 @@
 import { createServer, type IncomingMessage } from 'node:http'
 import { readFile } from 'node:fs/promises'
-import { analyze, decide, simulateMatch } from './engine.js'
-import { isOpponent, remaining, type Position } from './game.js'
+import { EngineQueue, Overloaded } from './queue.js'
+import { analysisConfig, analyze, decide, simulateMatch } from './engine.js'
+import { isMatchLength, isOpponent, remaining, type Position } from './game.js'
 
 const files = new Map<string, readonly string[]>([
   ['/', ['public/index.html', 'text/html; charset=utf-8']],
@@ -10,7 +11,7 @@ const files = new Map<string, readonly string[]>([
   ['/three-license.txt', ['public/three-license.txt', 'text/plain']],
   ...['three.core.min','three.module.min','RoundedBoxGeometry'].map(name =>
     ['/' + name + '.js', ['public/' + name + '.js', 'text/javascript']] as const),
-  ...['i18n','table','scene','client','game','tournament','archive','analysis','library','review','board','training'].map(name =>
+  ...['drag','reports','i18n','table','scene','client','game','tournament','archive','analysis','library','review','board','training'].map(name =>
     ['/' + name + '.js', ['dist/src/' + name + '.js', 'text/javascript']] as const),
   ['/dm.woff2', ['public/dm.woff2', 'font/woff2']]
 ])
@@ -33,7 +34,7 @@ function valid(pos: Position) {
       || board[0] > 0 || board[25] < 0 || ![1, -1].includes(turn)
       || !Array.isArray(dice) || ![0, 2].includes(dice.length)
       || !dice.every(n => Number.isInteger(n) && n >= 1 && n <= 6)
-      || ![0, 5, 7].includes(target) || typeof crawford !== 'boolean'
+      || (target !== 0 && !isMatchLength(target)) || typeof crawford !== 'boolean'
       || !Number.isInteger(cube) || cube < 1 || !Number.isInteger(Math.log2(cube))
       || ![0, -1, 1].includes(owner) || (cube === 1) !== (owner === 0)) return
   for (const side of [1, -1] as const) {
@@ -43,11 +44,15 @@ function valid(pos: Position) {
   return true
 }
 
-let active = 0
-let simulations = 0
+const queue = new EngineQueue()
+const config = await analysisConfig()
 createServer(async (req, res) => {
   const file = files.get(req.url ?? '')
   res.setHeader('Cache-Control', 'no-store')
+  if (req.url === '/analysis/config' && req.method === 'GET') {
+    res.writeHead(200, {'Content-Type':'application/json'}).end(JSON.stringify(config))
+    return
+  }
   if (file && req.method === 'GET') {
     try {
       const data = await readFile(file[0])
@@ -63,18 +68,25 @@ createServer(async (req, res) => {
   }
   const positions = match ? undefined : await readPositions(req, batch).catch(() => undefined)
   if (match ? Number(match[2]) > 2147483647 : !positions) return void res.writeHead(400).end()
-  if (active >= 4 || (match && simulations >= 2)) return void res.writeHead(503).end()
-  active++
-  if (match) simulations++
+  const controller = new AbortController()
+  const {signal} = controller
+  if (res.destroyed) return
+  res.on('close', () => controller.abort())
   try {
-    const answer = match ? await simulateMatch(match[1] === '5' ? 5 : 7, Number(match[2]))
-      : batch ? await analyze(positions!) : await decide(positions![0])
+    const kind = match ? 'simulation' : batch ? 'analysis' : 'decision'
+    const answer = await queue.run(kind,signal,async () => {
+      if (match) return simulateMatch(match[1] === '5' ? 5 : 7, Number(match[2]),signal)
+      if (batch) return analyze(positions!,signal)
+      return decide(positions![0],signal)
+    })
     res.writeHead(200, {'Content-Type': 'application/json'}).end(JSON.stringify(answer))
   } catch (error) {
+    if (signal.aborted) return
+    if (error instanceof Overloaded) {
+      res.writeHead(503, {'Retry-After':'2'}).end()
+      return
+    }
     console.error(error)
-    res.writeHead(502).end()
-  } finally {
-    active--
-    if (match) simulations--
+    res.writeHead(error instanceof Error && 'killed' in error && error.killed ? 504 : 502).end()
   }
 }).listen(8080)

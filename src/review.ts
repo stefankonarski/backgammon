@@ -3,34 +3,35 @@ import { cpu, human, type Game } from './game.js'
 import { bracket, entrants, rounds } from './tournament.js'
 import { byMatch, exportArchive, matchWinner, player, replay, statistics, type Choice, type Decision } from './archive.js'
 import { allGames, cache, cached, importArchive } from './library.js'
+import { enableDrag } from './drag.js'
 import { boardView, button, dice, history, options, tap } from './board.js'
-import { comparison, explanation, type Report } from './analysis.js'
-
+import { comparison, explanation, type Report, type AnalysisConfig } from './analysis.js'
 import { corrected, highlights, hints, metrics, opportunities, topic, topics, type Entry } from './training.js'
+import { currentConfig, evaluateBatches, failureMessage, matches, recordOf, type Post } from './reports.js'
 
-type Post = (path: string, data: unknown) => Promise<Report>
-const pending = new Map<string,Promise<Entry[]>>()
+const pending = new Map<string,{task:Promise<Entry[]>, listeners:Set<(n:number)=>void>, done:number}>()
 
-export function analyzeGame(game: Game, post: Post, progress = (_done: number) => {}) {
-  const running = pending.get(game.id)
-  if (running) return running
+export async function analyzeGame(game: Game, post: Post, progress = (_done: number) => {}, settings?: AnalysisConfig) {
+  const config = settings ?? await currentConfig()
+  const key = game.id + recordOf(game) + JSON.stringify(config)
+  const running = pending.get(key)
+  if (running) {
+    running.listeners.add(progress)
+    progress(running.done)
+    return running.task
+  }
+  const listeners = new Set([progress])
   async function evaluate() {
     const decisions = replay(game)
-    let report = await cached(game.id)
-    if (!report || report.results.length !== decisions.length) {
-      report = undefined
-      for (let i=0; i<decisions.length; i+=8) {
-        const batch = await post('/analysis', decisions.slice(i,i+8).map(d => d.position))
-        if (!report) report = batch
-        else report.results.push(...batch.results)
-        progress(report.results.length)
-      }
-      if (report) await cache(game.id,report)
-    }
+    const report = await evaluateBatches(game,decisions,config,await cached(game.id),post,
+      report => cache(game.id,report),done => {
+        pending.get(key)!.done = done
+        listeners.forEach(listener => listener(done))
+      })
     return makeEntries(game,decisions,report)
   }
-  const task = evaluate().finally(() => pending.delete(game.id))
-  pending.set(game.id,task)
+  const task = evaluate().finally(() => pending.delete(key))
+  pending.set(key,{task,listeners,done:0})
   return task
 }
 
@@ -52,7 +53,7 @@ function attempts(e: Entry): {count:number, last:number, missed:boolean} {
   } catch { return {count:0,last:0,missed:false} }
 }
 
-const target = (g: Game) => g.target ? g.target + ' ' + t('Punkte') : t('Frei')
+const target = (g: Game) => g.target ? g.target + ' ' + (g.target === 1 ? t('Punkt') : t('Punkte')) : t('Frei')
 const score = (g: Game) => g.score[human] + ' : ' + g.score[cpu]
 const decimal = (n: number) => n.toLocaleString(locale, {minimumFractionDigits:2, maximumFractionDigits:3})
 export const labels = {wait:t('Weiterspielen'), offer:t('Verdoppeln'), take:t('Annehmen'), pass:t('Ablehnen')}
@@ -180,27 +181,32 @@ export function openArchive(dialog: HTMLDialogElement, post: Post, finished?: Ga
   async function analyze(train = false) {
     const id = ++generation
     entries = []
-    const info = new Set<string>()
+    let number = 0, completed = 0, total = 0
     const progress = (done: number,total: number) => render(t('Matchanalyse'),
       `<p role="status">${done} ${t('von')} ${total} ${t('Entscheidungen')}</p><progress value="${done}" max="${total}"></progress>` + button('detail',t('Zurück')))
     try {
-      const total = group.reduce((n,g) => n + replay(g).length,0)
-      progress(0,total)
       for (const game of group) {
+        number = game.number
+        total += replay(game).length
+      }
+      progress(0,total)
+      const config = await currentConfig()
+      if (id !== generation) return
+      for (const game of group) {
+        number = game.number
         const rows = await analyzeGame(game,post,done => {
-          if (id === generation) progress(entries.length + done,total)
-        })
+          completed = entries.length + done
+          if (id === generation) progress(completed,total)
+        },config)
         if (id !== generation) return
         entries.push(...rows)
-        const report = await cached(game.id)
-        if (id !== generation) return
-        if (report) info.add(report.engine + ' · ' + t('Suchtiefe in Halbzügen') + ' · ' + t('Züge') + ' ' + report.movePlies + ' · ' + t('Würfel') + ' ' + report.cubePlies)
       }
       if (mode === 'recap') {
         entries = highlights(entries)
         return recap()
       }
-      parameters = [...info].join(' / ')
+      parameters = config.engine + ' · ' + t('Suchtiefe in Halbzügen') + ' · ' +
+        t('Züge') + ' ' + config.movePlies + ' · ' + t('Würfel') + ' ' + config.cubePlies
       entries.sort((a,b) => b.loss - a.loss)
       mine = true
       if (train) {
@@ -210,8 +216,11 @@ export function openArchive(dialog: HTMLDialogElement, post: Post, finished?: Ga
         return start(entries.indexOf(pick),true)
       }
       ranking()
-    } catch {
-      if (id === generation) render(t('Matchanalyse'), '<p>' + t('Analyse fehlgeschlagen. Prüfe Protokoll, Verbindung und Speicherplatz.') + '</p>' + button(train ? 'practice' : 'analyze',t('Erneut versuchen')) + button('detail',t('Zurück')))
+    } catch (error) {
+      if (id === generation) render(t('Matchanalyse'),
+        `<p>${t('Partie')} ${number} · ${completed}/${total} ${t('Entscheidungen')}</p><p role="alert">${failureMessage(error)}</p>` +
+        button(train ? 'practice' : 'analyze',completed ? t('Fortsetzen') : t('Erneut versuchen')) +
+        button('export',t('Exportieren')) + button('detail',t('Zurück')))
     }
   }
 
@@ -237,10 +246,11 @@ export function openArchive(dialog: HTMLDialogElement, post: Post, finished?: Ga
     const rows: Entry[] = []
     analyzed = 0
     try {
+      const config = await currentConfig()
       for (const g of games.filter(g => g.target).sort((a,b) => (a.finishedAt || 0) - (b.finishedAt || 0))) {
         const report = await cached(g.id)
         if (id !== generation) return
-        if (!report) continue
+        if (!report || !matches(report,g,config)) continue
         const decisions = replay(g)
         if (decisions.length !== report.results.length) continue
         rows.push(...makeEntries(g,decisions,report))
@@ -248,8 +258,9 @@ export function openArchive(dialog: HTMLDialogElement, post: Post, finished?: Ga
       }
       entries = opportunities(rows)
       showProfile()
-    } catch {
-      if (id === generation) render(t('Profil nicht verfügbar'),button('home','‹ ' + t('Archiv')))
+    } catch (error) {
+      if (id === generation) render(t('Profil nicht verfügbar'),
+        '<p role="alert">' + failureMessage(error) + '</p>' + button('profile',t('Erneut versuchen')) + button('home','‹ ' + t('Archiv')))
     }
   }
 
@@ -335,6 +346,16 @@ export function openArchive(dialog: HTMLDialogElement, post: Post, finished?: Ga
       actions = choices.map(c => button(c,labels[c])).join('')
     }
     render(t('Übung'), context(true) + actions + button('reveal',t('Lösung zeigen')) + button('ranking','‹ ' + t('Zurück')),keep)
+    const board = article.querySelector<HTMLElement>('.board')!
+    enableDrag(board, from => {
+      selected = from
+      board.innerHTML = boardView(practice,from).html
+    }, (from,to) => {
+      if (!board.isConnected || !dialog.open) return
+      selected = to === undefined ? undefined : tap(practice,to,preferred,from)
+      if (practice.steps.length) preferred = 0
+      exercise(true)
+    })
   }
 
   function compare(choice?: Choice) {
@@ -392,7 +413,7 @@ export function openArchive(dialog: HTMLDialogElement, post: Post, finished?: Ga
       case 'reveal': return compare()
       case 'home': mode = 'match'; return void home()
       case 'import': return article.querySelector('input')!.click()
-      case 'export': return download(games)
+      case 'export': return download(games.length ? games : group)
       case 'group': group = groups[+index]; return detail()
       case 'detail': mode = 'match'; return detail()
       case 'game': {

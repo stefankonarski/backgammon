@@ -2,7 +2,7 @@
 
 [Online spielen](https://bg.rski.org/) · [English](README.md) · [Installation](#start) · [Versionshinweise](CHANGELOG.md)
 
-Spiele im Browser gegen GNU Backgammon. Wähle eine freie Partie, ein 5-Punkte-Match oder ein K.-o.-Turnier mit acht Teilnehmern. Der Live-Trainer und die Matchanalyse helfen dir, schwierige Entscheidungen zu üben.
+Spiele im Browser gegen GNU Backgammon. Wähle eine freie Partie, ein Match auf 1, 3, 5, 7, 9, 11 oder 15 Punkte oder ein K.-o.-Turnier mit acht Teilnehmern. Der Live-Trainer und die Matchanalyse helfen dir, schwierige Entscheidungen zu üben.
 
 [![Eröffnungswurf 6 und 4 auf dem Walnussbrett](docs/screenshots/walnut.jpg)](https://bg.rski.org/)
 
@@ -24,7 +24,11 @@ Für den Zugriff im eigenen WLAN trägst du etwa `BACKGAMMON_BIND=192.168.1.20` 
 
 Das Spiel startet bei deutscher Browsersprache auf Deutsch, sonst auf Englisch. Über **EN** und **DE** wechselst du die Sprache. Die Seite lädt neu und setzt die gespeicherte Partie fort.
 
-Tippe auf einen Stein und anschließend auf ein markiertes Ziel. Goldene Punkte zeigen einzelne Teilzüge. Ein türkisfarbenes **+** zeigt zwei Teilzüge mit demselben Stein an, sofern das Ergebnis eindeutig ist. Beim Eröffnungswurf 6 und 4 kannst du von Feld 24 auf 18, 20 oder direkt auf 14 ziehen. Bei unterschiedlichen Schlagmöglichkeiten wählst du das Zwischenfeld selbst.
+Ziehe einen Stein mit der Maus oder dem Finger auf ein markiertes Ziel. Du kannst Stein und Ziel auch nacheinander antippen. Bei Pasch zeigt die Zahl am Ziel die Anzahl der Teilzüge an. Goldene Punkte zeigen einzelne Teilzüge. Ein türkisfarbenes **+** zeigt zwei Teilzüge mit demselben Stein an, sofern das Ergebnis eindeutig ist. Beim Eröffnungswurf 6 und 4 kannst du von Feld 24 auf 18, 20 oder direkt auf 14 ziehen. Bei unterschiedlichen Schlagmöglichkeiten wählst du das Zwischenfeld selbst.
+
+Mit „Vorschau“ spielst du deinen Zug vor der Bestätigung noch einmal ab. Bei reduzierter Bewegung gehst du mit „Weiter“ schrittweise vor. Unter „Neues Spiel“ oder „?“ findest du die Einstellungen für das Tempo der Computerzüge und die optionale Automatik für eindeutige Züge. Du bestätigst weiterhin selbst und kannst jeden Schritt zurücknehmen.
+
+Mit „Aufgabe anbieten“ siehst du vor deinem ersten Teilzug, wie viele Punkte du mit dem aktuellen Verdopplungswürfel verlieren würdest. Der Computer nimmt an, wenn du die höchste mögliche Punktzahl anbietest oder er damit das Match gewinnt. Bei Ablehnung bleibt dein Wurf erhalten.
 
 Der Browser speichert die laufende Partie samt Teilzügen und offenen Angeboten unter `backgammon.v1` in localStorage. Zum Fortsetzen dieselbe Adresse und dasselbe Browserprofil verwenden.
 
@@ -60,7 +64,9 @@ Wähle im Archiv ein Punkte-Match und tippe auf „Match analysieren“. Bei lau
 
 Der Browser rekonstruiert für jede Entscheidung die Stellung und sendet bis zu acht Stellungen pro Anfrage an `POST /analysis`. GNU Backgammon schätzt die Matchgewinnchance für alle legalen Zugergebnisse mit 0 Halbzügen Suchtiefe und für Würfelentscheidungen mit 2 Halbzügen. Bei Angeboten gilt die für die Gegenseite günstigste Antwort. Bei Annahme oder Ablehnung wechselt die Bewertung zur Perspektive der antwortenden Person. Die Differenz zur besten Option erscheint in Prozentpunkten. Abstände unter 0,5 Prozentpunkten gelten als knapp. Das ist eine Anzeigegrenze, kein statistisches Konfidenzintervall. Im freien Spiel gibt es kein Matchziel und damit keine Matchgewinnchance.
 
-Der Browser speichert die Bewertungen je vollständiger Partie mit Engine-Version und Suchtiefen in IndexedDB. Nach einem Abbruch werden bereits ausgewertete Partien wiederverwendet.
+Der Browser speichert jedes erfolgreich ausgewertete Paket in IndexedDB. Nach einem Abbruch startest du die Analyse im Archiv erneut. Stimmen Partieprotokoll, Engine-Version, Suchtiefen und Bewertungsformat mit `GET /analysis/config` überein, lädt das Spiel nur die fehlenden Bewertungen nach. Im Profil zählen nur vollständig analysierte Partien.
+
+Der Server bearbeitet bis zu vier Engine-Anfragen gleichzeitig, darunter höchstens zwei Turniersimulationen. Spielzüge haben Vorrang. Nach drei bevorzugten Spielzügen kommt ein wartender Hintergrundauftrag zum Zug. Die Warteschlange hat 24 Plätze, vier davon sind für Spielzüge reserviert. Bei voller Warteschlange oder mehr als 2,5 Sekunden Wartezeit liefert der Server HTTP 503 mit `Retry-After`.
 
 | Matchanalyse | Zugvergleich |
 | --- | --- |

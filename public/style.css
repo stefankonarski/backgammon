@@ -627,3 +627,28 @@ board-scene { display:none }
   nav .view-switch, nav .help { width: 30px }
   nav button, #language { padding-inline: 3px }
 }
+
+.board [data-source] { touch-action:none; cursor:grab; -webkit-touch-callout:none }
+.chip.dragged {
+  position:fixed; z-index:20; pointer-events:none; margin:0;
+  transform:translate(-50%,-55%); opacity:.92; box-shadow:0 6px 12px #0007;
+}
+.row .destination[data-count]:after {
+  content:attr(data-count);
+  width:55%; display:grid; place-items:center;
+  font:800 clamp(10px,2.4cqw,20px)/1 DM,sans-serif;
+  color:#133734;
+}
+.preference { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:12px; font-size:14px; font-weight:650 }
+.preference select { font:inherit; border:1px solid var(--line); border-radius:8px; padding:7px; color:inherit; background:var(--paper) }
+.preferences { margin:12px 0; border-top:1px solid var(--line); padding-top:10px }
+.preferences summary { cursor:pointer; font-weight:650 }
+.preferences .trainer { font-size:14px; padding-bottom:0 }
+.prompt .resign { margin:6px 0 0; font-size:13px; padding:4px 8px; border:0; text-decoration:underline; color:#87401f }
+.actions:has([data-action=preview]) { display:grid; grid-template-columns:1fr 1fr; gap:7px }
+.actions:has([data-action=preview]) .primary { grid-column:1/-1 }
+.actions:has([data-action=preview]) button:not(.primary) { padding:0 3px; font-size:13px; height:38px }
+@media (orientation:landscape) and (max-height:560px) {
+  .prompt .resign { margin:0; padding:2px; font-size:12px }
+  .actions:has([data-action=preview]) button:not(.primary) { font-size:11px; height:30px }
+}

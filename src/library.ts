@@ -1,6 +1,6 @@
 import { defaultOpponent, type Game } from './game.js'
 import { additions, storageKey } from './archive.js'
-import type { Report } from './analysis.js'
+import type { SavedReport } from './reports.js'
 
 let connection: Promise<IDBDatabase> | undefined
 function database() {
@@ -70,10 +70,10 @@ export async function importArchive(json: string) {
 export function cached(id: string) {
   return transaction('reports','readonly', store => {
     const request = store.get(id)
-    return () => request.result as Report | undefined
+    return () => request.result as SavedReport | undefined
   })
 }
-export function cache(id: string, report: Report) {
+export function cache(id: string, report: SavedReport) {
   return transaction('reports','readwrite', store => {
     store.put(report, id)
     return () => undefined

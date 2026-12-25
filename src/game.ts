@@ -21,12 +21,16 @@ export function isOpponent(value: unknown): value is Opponent {
     && 'strength' in value && typeof value.strength === 'string' && Object.hasOwn(strengths, value.strength)
 }
 
+export const matchLengths = [1,3,5,7,9,11,15] as const
+export type MatchLength = typeof matchLengths[number]
+export const isMatchLength = (n: number): n is MatchLength => matchLengths.some(length => length === n)
+
 export type Position = {
   opponent?: Opponent
   board: Board
   turn: Side
   dice: number[]
-  target: 0 | 5 | 7
+  target: 0 | MatchLength
   score: Score
   cube: number
   owner: Side | 0
@@ -37,6 +41,7 @@ type Result = { winner: Side, points: number, reason: 'Einfach' | 'Gammon' | 'Ba
 type Event =
   | { action: 'opening' | 'roll', dice: number[] }
   | { action: 'offer' | 'take' | 'pass' | 'wait', by: Side }
+  | { action: 'resign', by: Side, level: number, accepted: boolean }
   | { action: 'move', by: Side, steps: Step[] }
 export type Game = Position & {
   color?: 'white' | 'black'
@@ -139,6 +144,24 @@ export function continuations(game: Game) {
     path[index]?.from === step.from && path[index].to === step.to && path[index].die === step.die))
 }
 
+// Play a unique outcome or the common prefix leading up to a real choice.
+export function playForced(game: Game) {
+  if (game.turn !== human || game.stage !== 'moving') return
+  const paths = continuations(game)
+  const first = paths[0]
+  if (!first?.[game.steps.length]) return
+  const outcome = moved(game.board,human,first).join()
+  if (paths.every(path => moved(game.board,human,path).join() === outcome)) {
+    game.steps.push(...first.slice(game.steps.length))
+    return
+  }
+  for (let i=game.steps.length; i<first.length; i++) {
+    const step = first[i]
+    if (!paths.every(path => path[i].from === step.from && path[i].to === step.to && path[i].die === step.die)) break
+    game.steps.push(step)
+  }
+}
+
 export function canDouble(game: Game) {
   return game.stage === 'before' && !game.crawford && (!game.owner || game.owner === game.turn)
     && (!game.target || game.score[game.turn] + game.cube < game.target)
@@ -166,6 +189,27 @@ export function respond(game: Game, take: boolean) {
   game.owner = by
   game.cube *= 2
   game.stage = 'accepted'
+}
+
+export function resignationLimit(game: Game) {
+  if (game.turn !== human || !['before','moving','accepted'].includes(game.stage) ||
+      game.steps.length || game.first?.[game.events.length]) return 0
+  if (remaining(game.board,human) < 15) return 1
+  return game.board.slice(19).some(n => n > 0) ? 3 : 2
+}
+
+// Take the full current stake, or any offer that wins the match.
+export function resign(game: Game, level: number) {
+  const max = resignationLimit(game)
+  if (!Number.isInteger(level) || level < 1 || level > max) throw new Error('Ungültige Aufgabe')
+  const accepted = level === max || (game.target > 0 && game.score[cpu] + level*game.cube >= game.target)
+  game.events.push({action:'resign', by:human, level, accepted})
+  if (accepted) {
+    game.turn = cpu
+    game.dice = []
+    finish(game,level)
+  }
+  return accepted
 }
 
 function die() {

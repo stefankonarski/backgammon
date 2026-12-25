@@ -3,7 +3,8 @@ import { legalTurns, off, other, type Position, moved, type Step } from './game.
 import type { Choice, Decision } from './archive.js'
 
 export type Evaluation = { moves: {steps: Step[], mwc: number}[] } | { wait: number, take: number, pass: number }
-export type Report = { engine: string, movePlies: number, cubePlies: number, results: Evaluation[] }
+export type AnalysisConfig = { format: number, engine: string, movePlies: number, cubePlies: number }
+export type Report = AnalysisConfig & { results: Evaluation[] }
 export type Option = { choice: Choice, mwc: number }
 
 export function comparison(d: Decision, result: Evaluation, choice = d.played) {

@@ -1,14 +1,16 @@
+import { enableDrag } from './drag.js'
+import { EngineError, failureMessage } from './reports.js'
 import { t, english, englishHelp, initLanguage, locale } from './i18n.js'
 import { storageKey as key, player, type Decision } from './archive.js'
 import { storeGame } from './library.js'
-import { boardView, button, dice, history, options, tap } from './board.js'
+import { boardView, button, dice, history, options, tap, matchTitle } from './board.js'
 import { comparison, type Report } from './analysis.js'
 import { hints, highlights, topic } from './training.js'
 import { analyzeGame, labels, notation, openArchive } from './review.js'
 import {
   type Game, type Side, type Step, cpu, human, newGame,
   offer, respond, roll, commit, canDouble, continuations,
-  characters, defaultOpponent, isOpponent, strengths
+  isMatchLength, matchLengths, playForced, resign, resignationLimit, characters, defaultOpponent, isOpponent, strengths
 } from './game.js'
 import {
   bracket, entrants, nextRound, pendingMatch, recordResult, rounds, startTournament, type Tournament
@@ -83,8 +85,45 @@ function timings() {
   return `<h3>${t('Antwortzeiten')}</h3><p>${t('Median seit dem Laden dieser Seite, inklusive Netzwerk und ohne Animationen.')}</p>
     <p>${t('Steinzüge')} · ${median(times.moves)}<br>${t('Würfelentscheidungen')} · ${median(times.cubes)}<br>${t('Live-Trainer')} · ${median(times.trainer)}</p>`
 }
+let previewAt: number | undefined
+let previewTimer: number | undefined
+let speed = 1
+let autoPlay = false
+try {
+  const saved = Number(localStorage.getItem('backgammon.speed'))
+  if ([0.5,1,2].includes(saved)) speed = saved
+  autoPlay = localStorage.getItem('backgammon.forced') === 'true'
+} catch { storageWarning() }
+
+function preferences() {
+  const speeds = [[2,t('Langsam')],[1,'Normal'],[0.5,t('Schnell')]] as const
+  return `<details class="preferences"><summary>${t('Einstellungen')}</summary>
+    <label class="preference">${t('Tempo der Computerzüge')}
+      <select name="speed">${speeds.map(([value,name]) =>
+        `<option value="${value}" ${value === speed ? 'selected' : ''}>${name}</option>`).join('')}</select>
+    </label>
+    <label class="trainer"><input type="checkbox" name="forced" ${autoPlay ? 'checked' : ''}>${t('Eindeutige Züge automatisch ziehen')}</label>
+  </details>`
+}
+
+dialog.addEventListener('change', event => {
+  const input = event.target as HTMLInputElement
+  if (input.name === 'target') {
+    element('[data-action=match]').textContent = matchTitle(Number(input.value))
+  }
+  try {
+    if (input.name === 'speed') {
+      speed = Number(input.value)
+      localStorage.setItem('backgammon.speed',String(speed))
+    } else if (input.name === 'forced') {
+      autoPlay = input.checked
+      localStorage.setItem('backgammon.forced',String(autoPlay))
+    }
+  } catch { storageWarning() }
+})
+
 let selected: number | undefined
-let failed = false
+let failed = ''
 let busy = false
 let lastSaved = ''
 let preferredDie = 0
@@ -132,9 +171,10 @@ function save() {
 window.addEventListener('storage', event => {
   if (event.key === key && event.newValue && event.newValue !== lastSaved) {
     check = undefined
+    stopPreview()
     game = load()
     selected = undefined
-    failed = false
+    failed = ''
     simulationFailed = false
     dialog.close()
     render()
@@ -142,8 +182,23 @@ window.addEventListener('storage', event => {
   }
 })
 
+function stopPreview() {
+  window.clearTimeout(previewTimer)
+  previewAt = undefined
+}
+function preview(index: number) {
+  stopPreview()
+  selected = undefined
+  previewAt = index
+  drawBoard(game.steps.slice(0,index))
+  drawControls()
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches && index < game.steps.length) {
+    previewTimer = window.setTimeout(() => preview(index+1),750)
+  }
+}
+
 function drawBoard(steps = game.steps) {
-  const view = boardView(game, selected, check?.revealed ? check.preview ?? steps : steps)
+  const view = boardView(game, selected, check?.revealed ? check.preview ?? steps : steps,previewAt === undefined && !check)
   element('#board').innerHTML = view.html
   element('#scores').innerHTML = view.scores
 }
@@ -153,7 +208,14 @@ function drawControls() {
   const mine = turn === human
   const rival = nameOf(cpu)
   let title = '', detail = '', actions = '', visual = ''
-  if (check) {
+  if (previewAt !== undefined) {
+    const step = game.steps[previewAt-1]
+    title = t('Vorschau') + ' · ' + previewAt + '/' + game.steps.length
+    detail = step ? notation([step]) + ' · ' + '⚀⚁⚂⚃⚄⚅'[step.die-1] : t('Ausgangsstellung')
+    visual = dice({...game,steps:game.steps.slice(0,previewAt)},0)
+    if (previewAt < game.steps.length) actions = button('step',t('Weiter'))
+    actions += button('stop',t('Beenden'),'primary')
+  } else if (check) {
     title = t('Live-Trainer')
     detail = check.revealed ? check.solution! : check.hint || t('Prüfe Entscheidung …')
     if (check.hint) {
@@ -176,8 +238,8 @@ function drawControls() {
     }
     if (target) actions += button('recap',recapLabel)
   } else if (failed) {
-    title = t('Verbindung unterbrochen')
-    detail = rival + ' ' + t('konnte nicht antworten.')
+    title = rival
+    detail = failed
     actions = button('retry', t('Erneut versuchen'), 'primary')
   } else if (stage === 'opening') {
     visual = dice(game, preferredDie)
@@ -200,7 +262,7 @@ function drawControls() {
     detail = ready ? game.steps.length ? t('Zug vollständig.') : t('Kein Zug möglich.') :
       selected ? t('Tippe auf ein markiertes Ziel.') : game.board[25] > 0 ? t('Setze von der Bar ein.') : t('Wähle einen Stein.')
     if (ready) actions = button('commit', game.steps.length ? t('Zug bestätigen') : t('Weiter'), 'primary')
-    if (game.steps.length) actions += button('undo', '↶  ' + t('Zurücknehmen'))
+    if (game.steps.length) actions += button('undo', '↶ ' + t('Zurücknehmen')) + button('preview',t('Vorschau'))
   } else {
     title = t('Du bist am Zug')
     detail = stage === 'accepted' ? rival + ' ' + t('hat angenommen.') : canDouble(game) ? t('Würfeln oder verdoppeln?') :
@@ -208,7 +270,9 @@ function drawControls() {
     actions = button('roll', t('Würfeln'), 'primary')
     if (canDouble(game)) actions += button('offer', t('Verdoppeln auf') + ' ' + cube * 2)
   }
-  element('#controls').innerHTML = `<div class="prompt"><h2>${title}</h2><p>${detail}</p></div>${visual}<div class="actions">${actions}</div>`
+  const surrender = !check && !failed && previewAt === undefined && resignationLimit(game)
+    ? button('resign',t('Aufgabe anbieten'),'resign') : ''
+  element('#controls').innerHTML = `<div class="prompt"><h2>${title}</h2><p>${detail}</p>${surrender}</div>${visual}<div class="actions">${actions}</div>`
 }
 
 function render() {
@@ -224,7 +288,9 @@ function updateBracket() {
   }
   void simulateOthers()
 }
-function changed() {
+function changed(allowForced = false) {
+  stopPreview()
+  if (autoPlay && allowForced) playForced(game)
   selected = undefined
   preferredDie = 0
   save()
@@ -245,7 +311,7 @@ async function post(path: string, data?: unknown, timeoutMs = 15000) {
       method: 'POST', headers: {'Content-Type':'application/json'},
       body: JSON.stringify(data), signal: controller.signal
     })
-    if (!response.ok) throw new Error('Engine ' + response.status)
+    if (!response.ok) throw new EngineError(response.status)
     return await response.json()
   } finally { clearTimeout(timeout) }
 }
@@ -287,7 +353,7 @@ async function automate() {
     const moving = state.stage === 'moving'
     const [answer] = await Promise.all([
       moving || canDouble(state) || state.stage === 'offered' ? decision(state) : null,
-      delay(moving ? 900 : 520)
+      delay((moving ? 900 : 520)*speed)
     ])
     if (game !== state) return
     if (moving) {
@@ -297,7 +363,7 @@ async function automate() {
         if (state !== game) return
         preview.push(step)
         drawBoard(preview)
-        await delay(310)
+        await delay(310*speed)
       }
       if (state !== game) return
       state.steps = preview
@@ -306,10 +372,10 @@ async function automate() {
     else if (answer?.double) offer(state)
     else roll(state)
     save()
-  } catch {
+  } catch (error) {
     if (game === state) {
       game.steps = []
-      failed = true
+      failed = failureMessage(error)
     }
   } finally {
     busy = false
@@ -365,6 +431,7 @@ function newGameForm() {
   const running = game.tournament && !game.tournament.scores[6]
   const warning = running ? t('Der Start beendet das laufende Turnier.') :
     game.events.length && !game.result ? t('Der Start beendet die laufende Partie.') : ''
+  const target = game.target || 5
   return `<h2>${t('Neues Spiel')}</h2>
     <div class="modes">
       <button data-action="single" aria-pressed="true">${t('Einzelspiel')}</button>
@@ -378,8 +445,12 @@ function newGameForm() {
     </fieldset>
     <fieldset class="levels"><legend>${t('Spielstärke')}</legend>${levels}</fieldset>
     <label class="trainer"><input type="checkbox" name="trainer" ${game.trainer ? 'checked' : ''}> ${t('Live-Trainer für Punkte-Matches')}</label>
+    <label class="single preference">${t('Matchlänge')}
+      <select name="target">${matchLengths.map(n => `<option value="${n}" ${n===target ? 'selected' : ''}>${n} ${n===1 ? t('Punkt') : t('Punkte')}</option>`).join('')}</select>
+    </label>
+    ${preferences()}
     ${warning ? '<p>' + warning + '</p>' : ''}
-    ${button('match', t('5-Punkte-Match'), 'single primary')}${button('free', t('Freies Spiel'), 'single')}
+    ${button('match', matchTitle(target), 'single primary')}${button('free', t('Freies Spiel'), 'single')}
     ${button('start-cup', t('Turnier auslosen'), 'cup primary')}`
 }
 
@@ -390,6 +461,12 @@ function show(action: string) {
   const content = {
     bracket: action === 'bracket' && game.tournament ? tournamentView(game.tournament) : '',
     new: newGameForm(),
+    resign: '<h2>' + t('Aufgabe anbieten') + '</h2><p>' + t('Der Computer nimmt an, wenn du die höchste mögliche Punktzahl anbietest oder er damit das Match gewinnt.') +
+      '</p><p>' + t('Verlust bei Annahme') + '</p>' +
+      (['Einfach','Gammon','Backgammon'] as const).slice(0,resignationLimit(game)).map((reason,i) => {
+        const points = (i+1)*game.cube
+        return button('resign-' + (i+1), t(reason) + ' · ' + points + ' ' + (points===1 ? t('Punkt') : t('Punkte')))
+      }).join('') + button('close',t('Abbrechen')),
     history: '<h2>' + t('Partieverlauf') + '</h2>' + button('archive', t('Archiv & Statistik')) + history(game),
     help: (english ? englishHelp(game.color === 'black',edge) : `<h2>Spielhilfe</h2>
       <p>Mit „3D“ wechselst du jederzeit zwischen Draufsicht und räumlichem Brett. Unter dem 3D-Brett wählst du das Design.</p>
@@ -397,7 +474,7 @@ function show(action: string) {
       <p>Tippe auf einen Stein und dann auf ein markiertes Ziel. Ein türkisfarbenes Plus zeigt ein Ziel für zwei Teilzüge mit demselben Stein. Es erscheint nur, wenn das Ergebnis eindeutig ist. Bei mehreren möglichen Würfeln für dasselbe Ziel kannst du vorher auf den gewünschten Würfel tippen. Bei Pasch hast du vier Teilzüge.</p>
       <p>Ein einzelner gegnerischer Stein wird geschlagen. Setze eigene geschlagene Steine zuerst von der Mitte aus ein. Sobald alle in deinem Heimfeld (1–6) sind, kannst du sie unten ${edge} ausspielen.</p>
       <p>Die Pips zählen die verbleibenden Schritte. Der Würfel in der Mitte zeigt den Punktwert. Wer eine Verdopplung annimmt, darf als Nächstes verdoppeln. Wer ablehnt, verliert den bisherigen Wert.</p>
-      <p>Gammon zählt doppelt, Backgammon dreifach. Im Match ist Verdoppeln für eine Partie gesperrt, sobald erstmals jemand nur noch einen Punkt braucht (Crawford).</p>`) + timings()
+      <p>Gammon zählt doppelt, Backgammon dreifach. Im Match ist Verdoppeln für eine Partie gesperrt, sobald erstmals jemand nur noch einen Punkt braucht (Crawford).</p>`) + preferences() + '<p>' + t('Bei Pasch zeigt die Zahl am Ziel die Anzahl der Teilzüge.') + '</p>' + timings()
   }
   element('article').innerHTML = content[action as keyof typeof content]
   if (!dialog.open) dialog.showModal()
@@ -412,7 +489,7 @@ function play(action: Action) {
     case 'take': case 'pass': respond(game,action === 'take'); break
     case 'commit': commit(game); break
   }
-  changed()
+  changed(action === 'roll')
 }
 
 async function coach(action: Action) {
@@ -442,17 +519,43 @@ async function coach(action: Action) {
     if (Array.isArray(choice)) request.preview = choice
     request.solution = (Array.isArray(choice) ? notation(choice) : labels[choice]) +
       ' · +' + loss.toLocaleString(locale) + ' ' + t('Prozentpunkte Matchgewinnchance')
-  } catch {
+  } catch (error) {
     if (check !== request || game !== request.state) return
-    request.hint = t('Analyse gerade nicht verfügbar.')
+    request.hint = failureMessage(error)
   }
   render()
 }
+
+enableDrag(element('#board'), from => {
+  selected = from
+  drawBoard()
+}, (from,to) => {
+  if (to === undefined || selected !== from) {
+    selected = undefined
+    return render()
+  }
+  tap(game,to,preferredDie,from)
+  changed(true)
+})
 
 document.addEventListener('click', event => {
   const button = (event.target as Element).closest('button')
   if (!button || button.disabled) return
   const {point, action, die} = button.dataset
+  if (previewAt !== undefined) {
+    if (action === 'step') return preview(previewAt+1)
+    if (point !== undefined || die) return
+    stopPreview()
+    render()
+    if (action === 'stop') return
+  }
+  if (action?.startsWith('resign-')) {
+    const accepted = resign(game,Number(action.slice(7)))
+    dialog.close()
+    changed()
+    if (!accepted) element('.prompt p').textContent = t('Aufgabe abgelehnt. Du bist weiter am Zug.')
+    return
+  }
   if (check && !dialog.open && button.closest('main') && action !== 'history' && action !== 'bracket') {
     if (!check.hint) return
     if (action === 'proceed') return play(check.action)
@@ -471,7 +574,7 @@ document.addEventListener('click', event => {
   if (point !== undefined) {
     const count = game.steps.length
     selected = tap(game, Number(point), preferredDie, selected)
-    return count === game.steps.length ? render() : changed()
+    return count === game.steps.length ? render() : changed(true)
   }
   if (action === 'archive') return openArchive(dialog, post)
   if (die) {
@@ -479,7 +582,7 @@ document.addEventListener('click', event => {
     return render()
   }
   switch (action) {
-    case 'help': case 'new': case 'history': case 'bracket': return show(action)
+    case 'help': case 'resign': case 'new': case 'history': case 'bracket': return show(action)
     case 'close': return dialog.close()
     case 'single': case 'cup':
       dialog.classList.toggle('cup-mode', action === 'cup')
@@ -503,11 +606,12 @@ document.addEventListener('click', event => {
         style: dialog.querySelector<HTMLInputElement>('input[name=style]:checked')?.value,
         strength: dialog.querySelector<HTMLInputElement>('input[name=strength]:checked')?.value
       }
-      if (!isOpponent(opponent)) return
+      const target = Number(dialog.querySelector<HTMLSelectElement>('select[name=target]')?.value)
+      if (!isOpponent(opponent) || !isMatchLength(target)) return
       simulationFailed = false
       check = undefined
       game = action === 'start-cup' ? startTournament(opponent.strength) :
-        newGame(action === 'match' ? 5 : 0, undefined, opponent)
+        newGame(action === 'match' ? target : 0, undefined, opponent)
       game.color = dialog.querySelector<HTMLInputElement>('input[name=color]:checked')?.value === 'black' ? 'black' : 'white'
       game.trainer = !!game.target && !!dialog.querySelector<HTMLInputElement>('input[name=trainer]')?.checked
       dialog.close()
@@ -515,11 +619,12 @@ document.addEventListener('click', event => {
     }
     case 'next': game = newGame(game.target, game); break
     case 'roll': case 'offer': case 'take': case 'pass': case 'commit': return void coach(action)
+    case 'preview': return preview(0)
     case 'undo': game.steps.pop(); break
     case 'retry': break
     default: return
   }
-  failed = false
+  failed = ''
   changed()
   if (action === 'start-cup') show('bracket')
 })

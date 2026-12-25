@@ -36,9 +36,9 @@ export function gnubgId(position: Position) {
   return positionId(position) + ':' + match.toString('base64')
 }
 
-function runEngine(commands: string[]): Promise<string> {
+function runEngine(commands: string[], signal?: AbortSignal): Promise<string> {
   return new Promise((resolve, reject) => {
-    const process = execFile('/usr/games/gnubg', ['-tqr'], {timeout: 12000, maxBuffer: 8 * 1024 * 1024}, (error, stdout) => {
+    const process = execFile('/usr/games/gnubg', ['-tqr'], {signal, timeout: 12000, maxBuffer: 8 * 1024 * 1024}, (error, stdout) => {
       if (error) return reject(error)
       resolve(stdout)
     })
@@ -47,7 +47,7 @@ function runEngine(commands: string[]): Promise<string> {
   })
 }
 
-export async function simulateMatch(target: 5 | 7, seed: number) {
+export async function simulateMatch(target: 5 | 7, seed: number, signal?: AbortSignal) {
   const result = await runEngine([
     'set display off',
     'set player both gnubg',
@@ -56,13 +56,13 @@ export async function simulateMatch(target: 5 | 7, seed: number) {
     'set seed ' + seed,
     'new match ' + target,
     'show score'
-  ])
+  ],signal)
   const score = result.trim().match(/The score .*is: \S+ (\d+), \S+ (\d+) \(match to \d+ points[^)]*\)$/)
   if (!score || Math.max(+score[1], +score[2]) < target) throw new Error('Incomplete GNU match')
   return { score: [Number(score[1]), Number(score[2])] }
 }
 
-async function evaluate(position: Position): Promise<string> {
+async function evaluate(position: Position, signal?: AbortSignal): Promise<string> {
   const id = gnubgId(position)
   const {style, strength} = position.opponent ?? defaultOpponent
   const plies = { easy: 0, medium: 1, hard: 2 }[strength]
@@ -75,7 +75,7 @@ async function evaluate(position: Position): Promise<string> {
     'set evaluation chequerplay evaluation noise ' + (strength === 'easy' && position.dice.length ? '0.01' : '0'),
     'set evaluation cubedecision evaluation plies 2',
     'hint ' + alternatives
-  ])
+  ],signal)
   const result = stdout.split('Setting GNUbg ID ' + id)[1]
   if (!result) throw new Error('Position rejected')
   return result
@@ -147,13 +147,13 @@ function chooseMove(position: Position, paths: Step[][], result: string) {
   return selected
 }
 
-export async function decide(position: Position) {
+export async function decide(position: Position, signal?: AbortSignal) {
   if (position.dice.length) {
     const paths = legalTurns(position)
     if (paths.length === 1 || paths[0].length === 0) return { steps: paths[0] }
-    return { steps: chooseMove(position, paths, await evaluate(position)) }
+    return { steps: chooseMove(position, paths, await evaluate(position,signal)) }
   }
-  const result = await evaluate(position)
+  const result = await evaluate(position,signal)
   const action = result.match(/Proper cube action: (.+?), (take|pass|beaver)/i)
   if (!action) throw new Error('Missing cube decision: ' + result.slice(-500))
   return { double: /^(optional )?(re)?double$/i.test(action[1]), take: action[2] !== 'pass' }
@@ -166,15 +166,27 @@ function matchChance(value: string) {
   return chance === 0 ? 0 : chance
 }
 
-export async function analyze(positions: Position[]): Promise<Report> {
-  const movePlies = 0, cubePlies = 2
+const analysisSettings = {format: 1, movePlies: 0, cubePlies: 2}
+
+function engineName(stdout: string) {
+  const name = stdout.match(/^GNU Backgammon [\d.]+/m)?.[0]
+  if (!name) throw new Error('Missing engine version')
+  return name
+}
+
+export async function analysisConfig() {
+  return {...analysisSettings, engine:engineName(await runEngine(['show version']))}
+}
+
+export async function analyze(positions: Position[], signal?: AbortSignal): Promise<Report> {
+  const {movePlies,cubePlies} = analysisSettings
   const stdout = await runEngine([
     'set player both human', 'set output mwc on', 'set output digits 4',
     'set evaluation chequerplay evaluation plies ' + movePlies,
     'set evaluation cubedecision evaluation plies ' + cubePlies,
     ...positions.flatMap(p => ['set gnubgid ' + gnubgId(p), 'hint 10000'])
-  ])
-  const engine = stdout.match(/^GNU Backgammon [\d.]+/m)?.[0]
+  ],signal)
+  const engine = engineName(stdout)
   const parts = stdout.split('Setting GNUbg ID ').slice(1)
   if (!engine || parts.length !== positions.length) throw new Error('Incomplete analysis')
   const results = positions.map((p, i): Evaluation => {
@@ -200,5 +212,5 @@ export async function analyze(positions: Position[]): Promise<Report> {
     if (paths.size) throw new Error('Missing move evaluations for ' + gnubgId(p))
     return {moves}
   })
-  return {engine, movePlies, cubePlies, results}
+  return {engine, ...analysisSettings, results}
 }

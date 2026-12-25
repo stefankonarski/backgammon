@@ -20,6 +20,18 @@ export function options(game: Game, selected?: number): Step[][] {
   const singles = paths.filter(path => path[offset]).map(path => [path[offset]])
   if (selected === undefined) return singles
 
+  if (game.dice[0] === game.dice[1]) {
+    const chains = new Map<number,Step[]>()
+    for (const path of paths) {
+      if (path[offset]?.from !== selected) continue
+      for (let i=offset+1; i<path.length && path[i].from === path[i-1].to; i++) {
+        const to = path[i].to
+        if (!chains.has(to)) chains.set(to,path.slice(offset,i+1))
+      }
+    }
+    return singles.concat([...chains.values()])
+  }
+
   // Keep only consecutive steps with the same checker from a legal full turn.
   const pairs: Step[][] = []
   for (const path of paths) {
@@ -40,7 +52,9 @@ export function options(game: Game, selected?: number): Step[][] {
 }
 
 function darkDie(game: Game,index: number) {
-  const opening = game.stage === 'opening' || game.events.at(-1)?.action === 'opening'
+  let i = game.events.length - 1
+  while (game.events[i]?.action === 'resign') i--
+  const opening = game.stage === 'opening' || game.events[i]?.action === 'opening'
   return isBlack(game,opening ? (index === 0 ? human : cpu) : game.turn)
 }
 
@@ -53,12 +67,14 @@ export function boardView(game: Game, selected?: number, steps = game.steps, int
   function point(index: number, label: string, content: string, style: string) {
     const start = choices.some(([step]) => step.from === index)
     const end = choices.find(move => move[0].from === selected && move.at(-1)!.to === index)
-    const combined = end?.length === 2
-    if (combined) label += ', ' + t('beide Würfel')
+    const combined = end && end.length > 1
+    const count = end && game.dice[0] === game.dice[1] ? end.length : 0
+    if (count) label += ', ' + count + '×' + game.dice[0]
+    else if (combined) label += ', ' + t('beide Würfel')
     const recent = last?.action === 'move' && last.by === cpu && last.steps.some(step => step.to === index)
     const state = selected === index ? 'selected' : end ? (combined ? 'destination combined' : 'destination') : recent ? 'recent' : ''
     return `<button data-point="${index}" class="${style} ${state}" aria-label="${label}"
-      ${start || end ? '' : 'disabled'}>${content}</button>`
+      ${start ? 'data-source' : ''} ${count ? `data-count="${count}"` : ''} ${start || end ? '' : 'disabled'}>${content}</button>`
   }
   function row(side: Side) {
     const points = Array.from({length: 12}, (_, i) => {
@@ -91,8 +107,12 @@ export function boardView(game: Game, selected?: number, steps = game.steps, int
   const heading = game.tournament
     ? button('bracket', `<strong>${rounds[game.tournament.round].name} ›</strong>
         <span>${game.target} ${t('Punkte')} · ${part}</span>`, 'match')
-    : `<div class="match"><strong>${game.target ? t('5-Punkte-Match') : t('Freies Spiel')}</strong><span>${part}</span></div>`
+    : `<div class="match"><strong>${game.target ? matchTitle(game.target) : t('Freies Spiel')}</strong><span>${part}</span></div>`
   return {html, scores:heading + player(cpu) + player(human)}
+}
+
+export function matchTitle(target: number) {
+  return target === 1 ? t('1-Punkt-Match') : target + t('-Punkte-Match')
 }
 
 export function button(action: string, text: string, style = '') {
@@ -132,6 +152,8 @@ export function history(game: Game) {
   const entries = game.events.map(event => {
     if ('dice' in event) return event.dice.join(' · ')
     const player = playerName(game, event.by)
+    if (event.action === 'resign') return player + ' · ' + t('Aufgabe') + ' ×' + event.level +
+      ' · ' + (event.accepted ? t('Angenommen') : t('Abgelehnt'))
     if ('steps' in event) {
       const moves = event.steps.map(({from,to}) => (from === 25 || from === 0 ? 'Bar' : from) + '/' +
         (to === 25 || to === 0 ? t('Aus') : to))
