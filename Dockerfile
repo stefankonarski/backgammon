@@ -1,4 +1,4 @@
-FROM node:24-bookworm-slim AS build
+FROM node:26-bookworm-slim AS build
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
@@ -12,7 +12,7 @@ RUN cp node_modules/three/examples/jsm/geometries/RoundedBoxGeometry.js public/ 
 RUN cp node_modules/@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2 public/dm.woff2
 RUN cp node_modules/@fontsource-variable/dm-sans/LICENSE public/dm-license.txt
 
-FROM node:24-bookworm-slim
+FROM node:26-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends gnubg && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /app/public public
