@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f6f3eb">
+  <title>Backgammon</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="importmap">{"imports":{"three":"/three.module.min.js","three/addons/geometries/RoundedBoxGeometry.js":"/RoundedBoxGeometry.js"}}</script>
+  <script type="module" src="/client.js"></script>
+</head>
+<body>
+  <header>
+    <h1><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>Backgammon</h1>
+    <nav>
+      <button id="language" data-en="DE" aria-label="Switch to English" data-label-en="Auf Deutsch umschalten">EN</button>
+      <button class="view-switch" data-action="perspective" aria-label="3D-Ansicht" data-label-en="3D view" aria-pressed="false">3D</button>
+      <button data-action="new"><span class="plus">+</span> <span data-en="New game">Neues Spiel</span></button>
+      <button data-action="help" class="help" aria-label="Spielhilfe" data-label-en="How to play">?</button>
+    </nav>
+  </header>
+  <main>
+    <div class="table-area">
+      <div class="tilt"><section id="board" class="board" aria-label="Spielbrett" data-label-en="Board"></section></div>
+      <label class="finish"><span data-en="Board finish">Brettdesign</span>
+        <select aria-label="Brettdesign" data-label-en="Board finish">
+          <option value="walnut">Gentleman’s Club</option>
+          <option value="olive" data-en="Mediterranean">Mediterran</option>
+          <option value="gold">Midnight Gold</option>
+          <option value="leather" data-en="Leather case">Lederkoffer</option>
+        </select>
+      </label>
+    </div>
+    <section id="scores" aria-label="Spielstand" data-label-en="Score"></section>
+    <section id="controls" aria-live="polite"></section>
+    <button class="history" aria-label="Verlauf und Archiv" data-label-en="History and archive" data-action="history">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v5h5M3 10a9 9 0 1 1 2 8M12 7v5l3 2"/></svg>
+      <span data-en="History &amp; archive">Verlauf &amp; Archiv</span> <span>›</span>
+    </button>
+  </main>
+  <p role="alert" id="warning"></p>
+  <dialog><button data-action="close" aria-label="Schließen" data-label-en="Close">×</button><article></article></dialog>
+</body>
+</html>

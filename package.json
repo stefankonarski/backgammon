@@ -1,0 +1,20 @@
+{
+  "name": "backgammon",
+  "version": "1.0.0",
+  "license": "GPL-3.0-or-later",
+  "description": "Browser backgammon with GNU Backgammon, match analysis and a live coach.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node --test dist/test/*.js",
+    "start": "node dist/src/server.js"
+  },
+  "devDependencies": {
+    "@fontsource-variable/dm-sans": "^5.2.0",
+    "@types/node": "^24.0.0",
+    "@types/three": "^0.180.0",
+    "three": "^0.180.0",
+    "typescript": "~5.9.3"
+  }
+}

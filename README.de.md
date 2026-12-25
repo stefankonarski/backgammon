@@ -1,0 +1,103 @@
+# Backgammon
+
+[Online spielen](https://bg.rski.org/) · [English](README.md) · [Installation](#start) · [Versionshinweise](CHANGELOG.md)
+
+Spiele im Browser gegen GNU Backgammon. Wähle eine freie Partie, ein 5-Punkte-Match oder ein K.-o.-Turnier mit acht Teilnehmern. Der Live-Trainer und die Matchanalyse helfen dir, schwierige Entscheidungen zu üben.
+
+[![Eröffnungswurf 6 und 4 auf dem Walnussbrett](docs/screenshots/walnut.jpg)](https://bg.rski.org/)
+
+## Start
+
+Du brauchst Git und Docker mit dem Compose-Plugin. Beim ersten Start lädt Docker die benötigten Pakete über das Internet und führt die Tests aus.
+
+```sh
+git clone https://github.com/stefankonarski/backgammon.git
+cd backgammon
+docker compose up -d --build
+```
+
+Öffne [das lokale Spiel](http://127.0.0.1:8096/). Mit `docker compose logs -f backgammon` siehst du die Protokolle. Mit `docker compose down` beendest du den Dienst.
+
+Für den Zugriff im eigenen WLAN trägst du etwa `BACKGAMMON_BIND=192.168.1.20` in die lokale Datei `.env` ein. Ersetze die Beispieladresse durch die LAN-Adresse deines Rechners und führe `docker compose up -d` erneut aus. Öffne diese Adresse am Handy auf Port 8096. Beachte bei öffentlichem Betrieb die [Sicherheitshinweise](SECURITY.md).
+
+## Erste Partie
+
+Das Spiel startet bei deutscher Browsersprache auf Deutsch, sonst auf Englisch. Über **EN** und **DE** wechselst du die Sprache. Die Seite lädt neu und setzt die gespeicherte Partie fort.
+
+Tippe auf einen Stein und anschließend auf ein markiertes Ziel. Goldene Punkte zeigen einzelne Teilzüge. Ein türkisfarbenes **+** zeigt zwei Teilzüge mit demselben Stein an, sofern das Ergebnis eindeutig ist. Beim Eröffnungswurf 6 und 4 kannst du von Feld 24 auf 18, 20 oder direkt auf 14 ziehen. Bei unterschiedlichen Schlagmöglichkeiten wählst du das Zwischenfeld selbst.
+
+Der Browser speichert die laufende Partie samt Teilzügen und offenen Angeboten unter `backgammon.v1` in localStorage. Zum Fortsetzen dieselbe Adresse und dasselbe Browserprofil verwenden.
+
+Unter „Neues Spiel“ wählst du Weiß oder Schwarz für das gesamte Match oder Turnier. Mit Schwarz spielst du von oben links nach unten links, mit Weiß von oben rechts nach unten rechts. Dein Würfel liegt beim Eröffnungswurf links. Wer höher würfelt, beginnt mit beiden Zahlen. Bei Gleichstand würfelt ihr erneut.
+
+Mit „3D“ wechselst du auch mitten im Zug oder in einer Übung zwischen der Draufsicht und dem Walnussbrett. Unter dem geneigten Brett wählst du zwischen Gentleman’s Club, Mediterran, Midnight Gold und Lederkoffer. Der Browser merkt sich Ansicht und Design lokal. Die 3D-Ansicht lädt Three.js bei Bedarf vom Spielserver. Ohne WebGL 2 zeigt der Browser das geneigte Brett mit CSS-Spielsteinen. Die Systemeinstellung für reduzierte Bewegung schaltet die 3D-Animationen ab.
+
+| Klassisch | Mediterran |
+| --- | --- |
+| ![Klassisches Brett](docs/screenshots/classic.jpg) | ![Mediterranes Brett](docs/screenshots/olive.jpg) |
+| **Midnight Gold** | **Lederkoffer** |
+| ![Midnight Gold](docs/screenshots/gold.jpg) | ![Lederkoffer](docs/screenshots/leather.jpg) |
+
+## Archiv und Statistik
+
+„Verlauf & Archiv“ → „Archiv & Statistik“ zeigt die abgeschlossenen Partien. Tippe auf ein Match und dann auf eine Partie, um Endstellung und Protokoll zu sehen. Die Statistik zählt jede Partie, jedes beendete Match und jeden Turniersieg oder jedes Ausscheiden einmal. Freie Spiele zählen als Partien. Bei den Verdopplungen steht die Aktion jeweils bei der Person, die angeboten, angenommen oder abgelehnt hat.
+
+Das Archiv liest ältere Partien aus `backgammon.v1.<Partie-ID>` und speichert neue Partien in IndexedDB. Alte Protokolle ohne Gegnerprofil zählen für Mika auf Mittel. Das Archiv bleibt im Browserprofil. Für Computerzüge und Analysen sendet das Spiel Stellungen an den Server. Sichere sie vor dem Löschen der Websitedaten über „Exportieren“.
+
+„Importieren“ liest das JSON-Format `backgammon.archive` in Version 1. `games` enthält die abgeschlossenen Partien mit Ereignissen, Ergebnissen und ggf. Turnierständen. Daraus entsteht die Statistik auf jedem Gerät neu. Der Import spielt die Protokolle nach und schreibt neue IDs in einer gemeinsamen Transaktion. Laufende Partien und lokale Analyseergebnisse sind vom Transfer ausgenommen.
+
+## Trainingsmodus
+
+Nach jeder Punkte-Partie startet die Analyse automatisch. „Nachbesprechung“ zeigt bis zu drei eigene Fehler ab 0,5 Prozentpunkten Verlust an Matchgewinnchance. Verschiedene Themen erhalten Vorrang. „Üben“ startet die Stellung erneut, „Vergleich“ zeigt direkt die Bewertung. Trefferwürfe zählen alle 36 gleich wahrscheinlichen Würfelpaare, mit denen mindestens eine vollständige legale Zugfolge einen Stein schlagen kann.
+
+Unter „Neues Spiel“ lässt sich der Live-Trainer für Matches und Turniere einschalten. Ab 2 Prozentpunkten Verlust hält er vor dem Ausführen an. „Zug zeigen“ blendet die Empfehlung ein. „So spielen“ führt die eigene Wahl aus. Nach fünf Sekunden ohne Antwort kannst du ohne Bewertung weiterspielen.
+
+„Archiv & Statistik“ → „Mein Spielstil & Fortschritt“ zählt pro Entscheidung die erste Wahl und lässt erzwungene Züge aus. Endspiel umfasst Rennen und Stellungen mit allen eigenen Steinen im Heimfeld. Übrige Steinzüge zählen je nach offenem Stein in gegnerischer Zugrichtung zu Risiko oder Stellungsspiel. Ab zehn datierten Entscheidungen pro Thema vergleicht das Profil zwei gleich große aufeinanderfolgende Gruppen von jeweils bis zu 20 Entscheidungen. Die Themenübung priorisiert fällige Wiederholungen nach einem Tag bei Fehlern und sieben Tagen bei Erfolg. Übungsversuche bleiben lokal im Browser.
+
+## Analyse und Übungen
+
+Wähle im Archiv ein Punkte-Match und tippe auf „Match analysieren“. Bei laufenden Matches kannst du die abgeschlossenen Partien einzeln im Protokoll ansehen und gemeinsam analysieren. „Fehler üben“ öffnet direkt eine zufällige eigene Fehlentscheidung. In der Rangliste wählst du über „Üben“ eine bestimmte Stellung. Die Übung arbeitet auf einer Kopie und zeigt die Lösung nach deiner Antwort. Im Brettvergleich kannst du zwischen der Ausgangsstellung, dem gespielten Zug und den Alternativen wechseln.
+
+Der Browser rekonstruiert für jede Entscheidung die Stellung und sendet bis zu acht Stellungen pro Anfrage an `POST /analysis`. GNU Backgammon schätzt die Matchgewinnchance für alle legalen Zugergebnisse mit 0 Halbzügen Suchtiefe und für Würfelentscheidungen mit 2 Halbzügen. Bei Angeboten gilt die für die Gegenseite günstigste Antwort. Bei Annahme oder Ablehnung wechselt die Bewertung zur Perspektive der antwortenden Person. Die Differenz zur besten Option erscheint in Prozentpunkten. Abstände unter 0,5 Prozentpunkten gelten als knapp. Das ist eine Anzeigegrenze, kein statistisches Konfidenzintervall. Im freien Spiel gibt es kein Matchziel und damit keine Matchgewinnchance.
+
+Der Browser speichert die Bewertungen je vollständiger Partie mit Engine-Version und Suchtiefen in IndexedDB. Nach einem Abbruch werden bereits ausgewertete Partien wiederverwendet.
+
+| Matchanalyse | Zugvergleich |
+| --- | --- |
+| ![Matchanalyse](docs/screenshots/analysis.jpg) | ![Zugvergleich](docs/screenshots/comparison.jpg) |
+
+## Antwortzeiten
+
+Nach einigen Zügen zeigt „?“ unter „Antwortzeiten“ getrennt für Steinzüge und Würfelentscheidungen den Median in Millisekunden und die Anzahl erfolgreicher Anfragen an `/decision` seit dem Laden der Seite. Die Messung umfasst Netzwerk und Verarbeitung bis zur gelesenen Antwort. Denkpausen und Animationen gehen nicht ein.
+
+## K.-o.-Turnier
+
+Unter „Neues Spiel“ → „K.-o.-Turnier“ wählst du die Spielstärke für deine Matches und lost sieben Computergegner aus. Viertel- und Halbfinale gehen bis 5 Punkte, das Finale bis 7. Über den Rundennamen am Spielstand öffnest du den Turnierbaum. Nach einem Matchsieg startest du dort die nächste Runde.
+
+Der Browser speichert Auslosung, Ergebnisse und laufendes Match gemeinsam. GNU Backgammon spielt die übrigen Paarungen im Hintergrund mit 0 Halbzügen Suchtiefe für beide Seiten. Bei einer Unterbrechung wird das noch offene Computerduell mit demselben Zufallsstartwert wiederholt.
+
+| Turnierbaum | Live-Trainer |
+| --- | --- |
+| ![Turnierbaum](docs/screenshots/tournament.jpg) | ![Live-Trainer](docs/screenshots/coach.jpg) |
+
+## Engine
+
+Der Server nutzt das Debian-Paket GNU Backgammon 1.07.001 als eigenen Prozess pro Entscheidung im Node.js-Container. Damit bleiben Stellungsbewertung, Gewichte und Ausspieldatenbanken zentral. Eine WebAssembly-Variante könnte lokal rechnen, erfordert aber einen Browser-Build, die Übertragung der Engine und Daten sowie einen Worker für die Berechnung.
+
+Das Debian-Paket weist für die Engine GPL-3+ aus. Die Webapp überträgt nur Stellungen und Entscheidungen. Bei Weitergabe des Container-Images oder eines WebAssembly-Builds sind Lizenzhinweise und der Zugang zum zugehörigen Quellcode gemäß GPL zu berücksichtigen. [GPLv3, Abschnitte 0 und 6](https://gcc.gnu.org/onlinedocs/libstdc%2B%2B/manual/appendix_gpl.html)
+
+`POST /decision` erwartet JSON mit `board` (Felder 1–24, Bar des Computers auf 0, eigene Bar auf 25, eigene Steine positiv), `turn` (1 oder −1), `dice`, `target`, `score`, `cube`, `owner` und `crawford`. Bei einem Angebot bleibt der Anbieter am Zug. Ohne Wurf liefert die API `double` und `take` aus derselben Würfelanalyse mit zwei Halbzügen Suchtiefe. Mit zwei Würfeln liefert sie `steps` als Zugfolge aus `from`, `to` und `die`. Das Regelmodul prüft die komplette Folge.
+
+## Computergegner
+
+Unter „Neues Spiel“ werden Charakter und Stärke für das gesamte Match gewählt. Die API erhält die Auswahl im optionalen Feld `opponent` mit `style` und `strength`. Ältere Spielstände und Anfragen verwenden Mika auf Mittel.
+
+- Mika (`balanced`) spielt die erste Empfehlung von GNU Backgammon.
+- Juna (`aggressive`) bevorzugt Treffer und danach die höhere Gammon-Chance.
+- Theo (`defensive`) minimiert einzelne Steine und bevorzugt bei Gleichstand mehr besetzte Punkte mit mindestens zwei eigenen Steinen im gegnerischen Heimfeld.
+
+Juna und Theo vergleichen bis zu acht Vorschläge mit höchstens 0,035 Equity Abstand zur besten Bewertung. Die Spielstärken Leicht (`easy`), Mittel (`medium`) und Stark (`hard`) verwenden für Steinzüge 0, 1 und 2 Halbzüge Suchtiefe. Leicht verwendet zusätzlich die deterministische Bewertungsstreuung von GNU Backgammon mit 0,01 Standardabweichung. Alle Profile verwenden dieselben Spielregeln, Würfel und Verdopplungsanalysen.
+
+## Lizenz und Mitarbeit
+
+Backgammon steht unter der [GNU General Public License, Version 3 oder höher](LICENSE). Weitere Informationen findest du unter [Drittanbieter](THIRD_PARTY.md), [Mitarbeit](CONTRIBUTING.md) und [Sicherheit](SECURITY.md).
