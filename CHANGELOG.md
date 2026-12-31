@@ -1,12 +1,20 @@
 # Backgammon 1.2.0
 
-Pending public release.
+December 31, 2026.
 
 - Compare played and recommended moves using numbered arrows, match winning chances and five grades.
 - Step through both routes or replay an archived game one roll or checker move at a time.
 - Run a deeper GNU Backgammon evaluation for one decision and compare it with the original analysis.
 - Estimate dice luck separately from checker and cube decisions, with per-roll caching.
 - Edit and practice a position without changing the active game or training history.
+
+### Runtime and development
+
+- Update the 3D board to Three.js 0.188.0 and serve the JavaScript modules shipped with that version.
+- Build and run the game with Node.js 26.15.1. Pin both Docker stages to the same image digest.
+- Compile with TypeScript 7.1.2 and explicitly load the Node.js 26 type definitions.
+- Use actions/checkout 7.0.1 for CI and releases. Run the new study tools through Chromium and WebKit and allow the layout to settle before starting a new game.
+- Add Renovate checks for dependency and Docker image updates.
 
 # Backgammon 1.1.0
 
