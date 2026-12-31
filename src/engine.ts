@@ -1,3 +1,4 @@
+import { outcomes, rollValues, type LuckReport } from './luck.js'
 import type { Evaluation, Report } from './analysis.js'
 import { execFile } from 'node:child_process'
 import {
@@ -178,12 +179,17 @@ export async function analysisConfig() {
   return {...analysisSettings, engine:engineName(await runEngine(['show version']))}
 }
 
-export async function analyze(positions: Position[], signal?: AbortSignal): Promise<Report> {
-  const {movePlies,cubePlies} = analysisSettings
+export async function analyze(positions: Position[], signal?: AbortSignal, depth: 0|1|2|3 = 0): Promise<Report> {
+  const movePlies = depth === 3 ? 0 : depth
+  const cubePlies = depth === 3 ? 3 : analysisSettings.cubePlies
+  // By default GNU only deepens a shortlist. Evaluate every legal outcome
+  // at the requested depth, including the move actually played.
+  const filters = Array.from({length:movePlies},(_,i) => 'set evaluation movefilter ' + movePlies + ' ' + i + ' -1 0 0')
   const stdout = await runEngine([
     'set player both human', 'set output mwc on', 'set output digits 4',
     'set evaluation chequerplay evaluation plies ' + movePlies,
     'set evaluation cubedecision evaluation plies ' + cubePlies,
+    ...filters,
     ...positions.flatMap(p => ['set gnubgid ' + gnubgId(p), 'hint 10000'])
   ],signal)
   const engine = engineName(stdout)
@@ -212,5 +218,35 @@ export async function analyze(positions: Position[], signal?: AbortSignal): Prom
     if (paths.size) throw new Error('Missing move evaluations for ' + gnubgId(p))
     return {moves}
   })
-  return {engine, ...analysisSettings, results}
+  return {engine, ...analysisSettings, movePlies, cubePlies, results}
+}
+
+// A blocked roll leaves the board unchanged with the opponent on roll.
+// GNU reports no hint in this case. Evaluate that position once instead.
+export async function rollLuck(p: Position, opening: boolean, signal?: AbortSignal): Promise<LuckReport> {
+  const cases = outcomes(p.turn,opening)
+  const commands = ['set player both human','set output mwc on','set output digits 4',
+    'set evaluation chequerplay evaluation plies 0','set evaluation cubedecision evaluation plies 0']
+  const ids = new Map<string,boolean>()
+  const keys = cases.map(({turn,dice}) => {
+    const position = {...p,turn,dice}
+    const blocked = !legalTurns(position)[0].length
+    const id = gnubgId(blocked ? {...p,turn:other(turn),dice:[]} : position)
+    ids.set(id,blocked)
+    return id
+  })
+  for (const [id,blocked] of ids) commands.push('set gnubgid ' + id,blocked ? 'eval' : 'hint 1')
+  const stdout = await runEngine(commands,signal)
+  const parts = stdout.split('Setting GNUbg ID ').slice(1)
+  const values = new Map<string,number>()
+  for (const [i,[id,blocked]] of [...ids].entries()) {
+    const part = parts[i]
+    if (!part?.startsWith(id)) throw new Error('Missing roll position')
+    const match = blocked ? part.match(/^\s*static:.*?%\s+([+-]?[\d.]+)%/m) :
+      part.match(/^\s*1\.\s+Cube(?:ful|less).*?MWC:\s+([+-]?[\d.]+)%/m)
+    if (!match) throw new Error('Missing roll chance')
+    const chance = matchChance(match[1])
+    values.set(id,blocked ? 100 - chance : chance)
+  }
+  return {...analysisSettings,cubePlies:0,engine:engineName(stdout),...rollValues(p,cases,keys.map(id => values.get(id)!))}
 }

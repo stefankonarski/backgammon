@@ -59,13 +59,37 @@ At the end of each match game, the review highlights up to three mistakes across
 
 The browser saves each successful batch of up to eight decisions. After an interruption, reopen the match and start the analysis again to resume. Reports are reused when the game record, engine version, search depths and report format match. Only complete games contribute to your profile.
 
-GNU Backgammon evaluates checker plays at zero ply and cube decisions at two plies. Losses are differences in estimated match winning chances, in percentage points (pp). For instance, a drop from 52% to 50% costs 2 pp. The 0.5 pp threshold for mistakes is a coaching convention.
+GNU Backgammon evaluates checker plays at zero ply and cube decisions at two plies. Losses are differences in estimated match winning chances, in percentage points (pp). For instance, a drop from 52% to 50% costs 2 pp. The comparison uses the perspective of the player making the decision, including the player responding to a double.
+
+| Loss in pp | Grade |
+| --- | --- |
+| 0 | Optimal |
+| Above 0 and below 0.5 | Good |
+| 0.5 to below 2 | Inaccuracy |
+| 2 to below 5 | Mistake |
+| 5 or more | Blunder |
+
+These are coaching thresholds. The profile includes losses from 0.5 pp and the live coach intervenes from 2 pp. The blue dashed arrows show your play and the green solid arrows show the recommendation. Numbers mark the order of steps. Select a card and use **−** and **+** to step through that play. **Both** overlays both routes on the starting position.
+
+Choose **Deep analysis** to evaluate all legal checker plays for one position at one or two plies, or a cube decision at three plies. The comparison shows how the recommendation and the estimated chance of your chosen play change. The original report remains available under **Quick analysis**. You can cancel the calculation. The server limits each engine process to 12 seconds.
 
 **My playing style & progress** tracks first attempts and excludes forced moves. After ten dated decisions in a topic, it compares two equal groups of up to twenty decisions. Missed exercises return after one day and successful ones after seven.
 
 | Match analysis | Move comparison |
 | --- | --- |
 | [![Decisions ranked by estimated loss](docs/screenshots/analysis.jpg)](docs/screenshots/analysis.jpg) | [![Board and alternative moves](docs/screenshots/comparison.jpg)](docs/screenshots/comparison.jpg) |
+
+## Replay, dice luck and the position editor
+
+Select a game in the archive to replay it without an engine request. Use the slider, play and pause, or jump between individual steps with **← →** and rolls with **« »**. The last frame shows the final score.
+
+**Dice luck** runs on demand for a match game. It compares the estimated chance after the best play for the actual roll with the mean over 36 equally likely outcomes. Doubles count once and other pairs twice. The opening averages the 30 non-tied outcomes from both players’ perspectives, expressed as the starter’s chance. A blocked roll gives the opponent the turn on the same board. The signed difference is credited to the roller. Decision loss separately measures the cost of the chosen play or cube action. The sums are estimates in percentage points and may exceed 100. The browser caches each completed roll.
+
+Open **Position editor** in the archive or **Edit position** during replay or comparison. Use **Bear off** to move a checker to the tray, then choose a color and tap a point or the bar to place it. Adjust the player on roll, dice, match score, Crawford status and cube. Leave both dice blank for a doubling decision. Analyze and practice from the active side’s perspective. Exercises in the editor leave the current game, statistics and practice history unchanged.
+
+| Replay | Dice luck | Position editor |
+| --- | --- | --- |
+| [![Replay](docs/screenshots/playback.jpg)](docs/screenshots/playback.jpg) | [![Roll and decision values](docs/screenshots/luck.jpg)](docs/screenshots/luck.jpg) | [![Position editor](docs/screenshots/editor.jpg)](docs/screenshots/editor.jpg) |
 
 ## Storage and privacy
 

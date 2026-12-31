@@ -38,7 +38,7 @@ export function recordOf(game: Game) {
   return JSON.stringify([game.version,game.target,game.initialScore,game.crawford,game.events])
 }
 
-function compatible(a: AnalysisConfig,b: AnalysisConfig) {
+export function compatible(a: AnalysisConfig,b: AnalysisConfig) {
   return a.engine === b.engine && a.format === b.format &&
     a.movePlies === b.movePlies && a.cubePlies === b.cubePlies
 }

@@ -12,7 +12,7 @@ export type Decision = { position: Position, by: Side, played: Choice, index: nu
 export function player(game: Game, side: Side) {
   if (side === human) return t('Du')
   const cup = game.tournament
-  return cup ? entrants[bracket(cup)[cup.round][0].pair[1]!].name : characters[game.opponent.style].name
+  return cup ? entrants[bracket(cup)[cup.round][0].pair[1]!].name : characters[game.opponent?.style ?? defaultOpponent.style].name
 }
 
 function check(valid: unknown): asserts valid {
@@ -54,7 +54,7 @@ function validateCup(g: Game) {
 
 // Reuse the game's own state transitions. roll() consumes opening ties and
 // emits the implicit wait event, so compare the entire generated event span.
-export function replay(saved: Game, collect = true) {
+export function replay(saved: Game, collect = true, observe?: (state: Game, from: number) => void) {
   check(saved.finishedAt === undefined || (Number.isSafeInteger(saved.finishedAt) && saved.finishedAt > 0 && saved.finishedAt <= 8640000000000000))
   check(saved.version === 1 && validId(saved.id) && validId(saved.match) && (saved.target === 0 || isMatchLength(saved.target)))
   check(Number.isSafeInteger(saved.number) && saved.number >= 1 && (saved.number === 1) === (saved.id === saved.match))
@@ -72,6 +72,7 @@ export function replay(saved: Game, collect = true) {
   check(!saved.crawford || (target && Math.max(initialScore[1], initialScore[-1]) === target - 1))
   state.crawford = saved.crawford
   if (saved.first !== undefined) check(saved.first && typeof saved.first === 'object' && !Array.isArray(saved.first))
+  observe?.(state,-1)
   let verified = 0
   const decisions: Decision[] = []
   function add(played: Choice, by: Side, index: number) {
@@ -124,6 +125,7 @@ export function replay(saved: Game, collect = true) {
       default: throw new Error('Unbekannte Aktion')
     }
     for (let j = i; j < state.events.length; j++) check(same(state.events[j], saved.events[j]))
+    observe?.(state,i)
   }
   check(verified === Object.keys(saved.first ?? {}).length)
   check(state.result)

@@ -7,6 +7,14 @@ export type AnalysisConfig = { format: number, engine: string, movePlies: number
 export type Report = AnalysisConfig & { results: Evaluation[] }
 export type Option = { choice: Choice, mwc: number }
 
+export const thresholds = {inaccuracy:0.5, mistake:2, blunder:5}
+export function grade(loss: number) {
+  if (loss >= thresholds.blunder) return t('Schwerer Fehler')
+  if (loss >= thresholds.mistake) return t('Fehler')
+  if (loss >= thresholds.inaccuracy) return t('Ungenau')
+  return loss > 0 ? t('Gut') : t('Optimal')
+}
+
 export function comparison(d: Decision, result: Evaluation, choice = d.played) {
   const options: Option[] = []
   let played: Option | undefined
@@ -33,7 +41,7 @@ export function comparison(d: Decision, result: Evaluation, choice = d.played) {
   const best = options[0]
   const loss = Math.round((best.mwc - played.mwc) * 1000) / 1000
   const gap = options[1] ? best.mwc - options[1].mwc : Infinity
-  return {played, best, options, loss, close: (loss || gap) < 0.5}
+  return {played, best, options, loss, close: (loss || gap) < thresholds.inaccuracy}
 }
 
 export function explanation(d: Decision, result: Evaluation, choice = d.played) {

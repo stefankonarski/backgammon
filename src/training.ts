@@ -1,6 +1,6 @@
 import { t } from './i18n.js'
 import { human, moved, relative, type Game } from './game.js'
-import { comparison, type Evaluation } from './analysis.js'
+import { thresholds, comparison, type Evaluation } from './analysis.js'
 import type { Decision } from './archive.js'
 
 export type Entry = { game: Game, decision: Decision, result: Evaluation, loss: number }
@@ -44,7 +44,7 @@ export function opportunities(entries: Entry[]) {
 }
 
 export function highlights(entries: Entry[]) {
-  const sorted = opportunities(entries).filter(e => e.loss >= 0.5).sort((a,b) => b.loss - a.loss)
+  const sorted = opportunities(entries).filter(e => e.loss >= thresholds.inaccuracy).sort((a,b) => b.loss - a.loss)
   const selected = new Set<Entry>()
   const patterns = new Set<string>()
   for (const e of sorted) {
@@ -57,7 +57,7 @@ export function highlights(entries: Entry[]) {
 }
 
 export function metrics(entries: Entry[]) {
-  const errors = entries.filter(e => e.loss >= 0.5)
+  const errors = entries.filter(e => e.loss >= thresholds.inaccuracy)
   const count = entries.length
   const mean = count ? entries.reduce((sum,e) => sum + e.loss,0) / count : 0
   return {count,errors,mean}

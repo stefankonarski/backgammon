@@ -1,11 +1,16 @@
+import { decimal, labels, comparisonPanel } from './comparison.js'
+export { notation, labels } from './comparison.js'
+import { playback, connectPlayback, timeline, frameGame, positionOf } from './playback.js'
+import { study, changes, depthControls, rollStudies, luckTable, type Depth } from './study.js'
+import { connectEditor, editorForm, editorGame, studyGame } from './editor.js'
 import { t, locale } from './i18n.js'
 import { cpu, human, type Game } from './game.js'
 import { bracket, entrants, rounds } from './tournament.js'
 import { byMatch, exportArchive, matchWinner, player, replay, statistics, type Choice, type Decision } from './archive.js'
 import { allGames, cache, cached, importArchive } from './library.js'
 import { enableDrag } from './drag.js'
-import { boardView, button, dice, history, options, tap } from './board.js'
-import { comparison, explanation, type Report, type AnalysisConfig } from './analysis.js'
+import { boardView, button, dice, options, tap } from './board.js'
+import { thresholds, comparison, type Report, type AnalysisConfig } from './analysis.js'
 import { corrected, highlights, hints, metrics, opportunities, topic, topics, type Entry } from './training.js'
 import { currentConfig, evaluateBatches, failureMessage, matches, recordOf, type Post } from './reports.js'
 
@@ -55,15 +60,6 @@ function attempts(e: Entry): {count:number, last:number, missed:boolean} {
 
 const target = (g: Game) => g.target ? g.target + ' ' + (g.target === 1 ? t('Punkt') : t('Punkte')) : t('Frei')
 const score = (g: Game) => g.score[human] + ' : ' + g.score[cpu]
-const decimal = (n: number) => n.toLocaleString(locale, {minimumFractionDigits:2, maximumFractionDigits:3})
-export const labels = {wait:t('Weiterspielen'), offer:t('Verdoppeln'), take:t('Annehmen'), pass:t('Ablehnen')}
-
-export function notation(choice: Choice) {
-  if (!Array.isArray(choice)) return labels[choice]
-  return choice.map(({from,to}) => (from === 0 || from === 25 ? 'Bar' : from) + '/' +
-    (to === 0 || to === 25 ? t('Aus') : to)).join(' ')
-}
-
 function summary(games: Game[]) {
   const {games:results, matches, cups, cubes} = statistics(games)
   const record = (r: typeof results) => r.wins + ' / ' + r.losses
@@ -103,15 +99,29 @@ export function openArchive(dialog: HTMLDialogElement, post: Post, finished?: Ga
   let mode: 'match' | 'profile' | 'recap' = finished ? 'recap' : 'match'
   let analyzed = 0
   let generation = 0
+  let stopPlayback: (()=>void) | undefined
+  let cancelStudy: (()=>void) | undefined
+  let recording: ReturnType<typeof timeline>
+  let playing: Game
+  let frame = 0
+  let sandbox = false
+  let draft: Game
+  let initial: Game
+  let leaveEditor: ()=>void
+  let lastChoice: Choice | undefined
   dialog.classList.add('review')
   if (!dialog.open) dialog.showModal()
   dialog.addEventListener('close', () => {
     generation++
+    stopPlayback?.()
+    cancelStudy?.()
     article.onclick = null
     dialog.classList.remove('review')
   }, {once:true})
 
   function render(title: string, html: string, keepScroll = false) {
+    stopPlayback?.()
+    stopPlayback = undefined
     const toggle = html.includes('class="board"') ?
       '<button class="view-switch" aria-label="' + t('3D-Ansicht') + '" aria-pressed="' + document.body.classList.contains('depth') + '">3D</button>' : ''
     article.innerHTML = '<h2>' + toggle + title + '</h2>' + html
@@ -141,7 +151,7 @@ export function openArchive(dialog: HTMLDialogElement, post: Post, finished?: Ga
         const status = matchWinner(g) ? (matchWinner(g) === human ? t('Gewonnen') : t('Verloren')) : group.length + (group.length === 1 ? ' ' + t('Partie') : ' ' + t('Partien'))
         return button('group-' + i, `<span>${player(g,cpu)} · ${target(g)}<small>${cup}${date}</small></span><span>${score(g)}<small>${status}</small></span>`, 'item')
       }).join('')
-      render(t('Archiv & Statistik'), summary(games) + button('profile',t('Mein Spielstil & Fortschritt'),'primary') +
+      render(t('Archiv & Statistik'), summary(games) + button('editor',t('Positionseditor')) + button('profile',t('Mein Spielstil & Fortschritt'),'primary') +
         '<div class="tools">' + button('export',t('Exportieren')) + button('import',t('Importieren')) + '</div>' +
         '<input type="file" accept=".json,application/json" hidden><p role="status">' + message + '</p>' +
         (list || '<p>' + t('Hier erscheinen deine abgeschlossenen Partien.') + '</p>'))
@@ -210,7 +220,7 @@ export function openArchive(dialog: HTMLDialogElement, post: Post, finished?: Ga
       entries.sort((a,b) => b.loss - a.loss)
       mine = true
       if (train) {
-        const mistakes = entries.filter(e => e.decision.by === human && e.loss >= 0.5)
+        const mistakes = entries.filter(e => e.decision.by === human && e.loss >= thresholds.inaccuracy)
         if (!mistakes.length) return render(t('Übung'), '<p>' + t('Keine eigenen Fehler gefunden.') + '</p>' + button('detail','‹ ' + t('Partien')))
         const pick = mistakes[Math.floor(Math.random()*mistakes.length)]
         return start(entries.indexOf(pick),true)
@@ -290,7 +300,7 @@ export function openArchive(dialog: HTMLDialogElement, post: Post, finished?: Ga
 
   function focus(index: number) {
     const now = Date.now()
-    const due = entries.filter(e => topic(e.decision) === topics[index] && e.loss >= 0.5).map(e => {
+    const due = entries.filter(e => topic(e.decision) === topics[index] && e.loss >= thresholds.inaccuracy).map(e => {
       const {last,missed} = attempts(e)
       return {e,time:last ? last + (missed ? 1 : 7)*86400000 : now}
     })
@@ -316,6 +326,7 @@ export function openArchive(dialog: HTMLDialogElement, post: Post, finished?: Ga
   }
 
   function start(index: number, train: boolean) {
+    sandbox = false
     current = entries[index]
     const {game,decision:d} = current
     practice = {...game, ...d.position, steps:[], result:undefined, events:game.events.slice(0,d.index),
@@ -345,7 +356,7 @@ export function openArchive(dialog: HTMLDialogElement, post: Post, finished?: Ga
       const choices = practice.stage === 'offered' ? ['take','pass'] as const : ['offer','wait'] as const
       actions = choices.map(c => button(c,labels[c])).join('')
     }
-    render(t('Übung'), context(true) + actions + button('reveal',t('Lösung zeigen')) + button('ranking','‹ ' + t('Zurück')),keep)
+    render(sandbox ? t('Freies Üben') : t('Übung'), context(true) + actions + button('reveal',t('Lösung zeigen')) + button('ranking','‹ ' + t('Zurück')),keep)
     const board = article.querySelector<HTMLElement>('.board')!
     enableDrag(board, from => {
       selected = from
@@ -358,36 +369,97 @@ export function openArchive(dialog: HTMLDialogElement, post: Post, finished?: Ga
     })
   }
 
-  function compare(choice?: Choice) {
+  function compare(choice?: Choice, deep?:Report, countAttempt = false) {
+    lastChoice = choice
     const {decision:d,result} = current
-    const {best,played,options,loss,close} = comparison(d,result,choice)
-    if (choice) {
-      const record = {count:attempts(current).count+1,last:Date.now(),missed:loss >= 0.5}
+    if (choice && countAttempt && !sandbox) {
+      const {loss}=comparison(d,result,choice)
+      const record = {count:attempts(current).count+1,last:Date.now(),missed:loss >= thresholds.inaccuracy}
       try { localStorage.setItem(practiceKey(current),JSON.stringify(record)) } catch { /* Practice still works without storage. */ }
     }
-    const order = [played, ...options.filter(o => o !== played).slice(0,3)]
     practice.steps = []
     selected = undefined
-    const lines = order.map((o,i) => {
-      const original = mode !== 'match' && corrected(current) ? t('Erste Wahl') : t('Gespielt')
-      const tag = i === 0 ? (choice ? t('Deine Lösung') : original) : 'Alternative'
-      const line = `<span>${notation(o.choice)}<small>${tag}${o.mwc === best.mwc ? ' · ' + t('Beste Wahl') : ''}</small></span><b>${decimal(o.mwc)} %</b>`
-      return Array.isArray(o.choice) ? button('preview-' + i,line,'item') : '<div class="item">' + line + '</div>'
-    }).join('')
-    const previous = choice ? button('reveal',mode === 'match' ? t('Gespielten Zug vergleichen') : t('Erste Wahl vergleichen')) : ''
-    render(choice ? t('Deine Lösung') : t('Brettvergleich'), context(false) +
-      (practice.dice.length ? button('preview-start',t('Ausgangsstellung')) : '') +
-      `<p><b>${decimal(loss)} ${t('PP')} ${t('Verlust')}${close ? ' · ' + t('Knappe Bewertung') : ''}</b><br>${explanation(d,result,choice)}</p>` +
-      '<small>' + t('Geschätzte Matchgewinnchance') + ' · ' + player(practice,d.by) + '</small>' + lines + previous +
-      (d.by === human ? button('try-' + entries.indexOf(current),t('Erneut üben')) : '') + button('ranking','‹ ' + t('Zurück')))
-    for (const item of article.querySelectorAll<HTMLButtonElement>('[data-action^="preview-"]')) {
-      item.onclick = () => {
-        const move = order[Number(item.dataset.action!.split('-')[1])]?.choice
-        const board = article.querySelector('.board')!
-        board.innerHTML = boardView(practice,undefined,Array.isArray(move) ? move : [],false).html
-        board.scrollIntoView({block:'nearest'})
-        article.querySelectorAll('[data-action^="preview-"]').forEach(el => el.setAttribute('aria-pressed',String(item === el)))
+    const original = sandbox ? t('Beispiel') : mode !== 'match' && corrected(current) ? t('Erste Wahl') : t('Gespielt')
+    const panel = comparisonPanel(practice,d,deep?.results[0] ?? result,choice ? t('Deine Lösung') : original,choice)
+    const previous = choice && !sandbox ? button('reveal',mode === 'match' ? t('Gespielten Zug vergleichen') : t('Erste Wahl vergleichen')) : ''
+    render(choice ? t('Deine Lösung') : t('Brettvergleich'), context(false) + panel.html +
+      (deep ? changes(d,result,deep,choice) + button('fast',t('Schnellanalyse')) : depthControls(d.position)) + previous +
+      (d.by === human ? button('retry',t('Erneut üben')) : '') +
+      (sandbox ? button('edit',t('Stellung bearbeiten')) : button('clone',t('Stellung bearbeiten')) + button('ranking','‹ ' + t('Zurück'))))
+    panel.connect(article)
+  }
+
+  function showPlayback() {
+    render(t('Partie')+' '+playing.number,playback(playing,recording.frames,frame,!!playing.target))
+    stopPlayback = connectPlayback(article,playing,recording.frames,index=>{frame=index})
+  }
+
+  function edit(source:Game|undefined,back:()=>void) {
+    initial=editorGame(source)
+    leaveEditor=back
+    draft=structuredClone(initial)
+    showEditor()
+  }
+
+  function showEditor() {
+    sandbox=true
+    render(t('Positionseditor'),editorForm(draft))
+    connectEditor(article,draft,()=>void optional('editor'))
+  }
+
+  async function optional(kind:'deep'|'editor'|'luck',depth:Depth=0) {
+    const controller = new AbortController()
+    const signal = controller.signal
+    cancelStudy=()=>controller.abort()
+    const title = kind==='luck' ? t('Würfelglück') : kind==='deep' ? t('Tiefenanalyse') : t('Positionseditor')
+    const back = () => {
+      controller.abort()
+      cancelStudy=undefined
+      if (kind==='luck') showPlayback()
+      else if (kind==='deep') compare(lastChoice)
+      else showEditor()
+    }
+    const progress=(info:string,done?:number,total?:number)=>{
+      if (signal.aborted) return
+      render(title,'<p role="status">'+info+'</p><progress '+(total ? 'max="'+total+'" value="'+done+'"' : '')+'></progress>'+button('cancel',t('Abbrechen')))
+      article.querySelector<HTMLButtonElement>('[data-action=cancel]')!.onclick=back
+    }
+    progress(t('Analyse läuft …'))
+    try {
+      const config=await currentConfig()
+      signal.throwIfAborted()
+      const info=config.engine+' · '+t('Halbzüge')+' '+(kind==='editor' && !draft.dice.length ? config.cubePlies : depth)
+      progress(info)
+      if (kind==='luck') {
+        const {rolls}=recording
+        const rows=await analyzeGame(playing,post,n=>progress(t('Entscheidungen')+' · '+n),config)
+        signal.throwIfAborted()
+        const data=await rollStudies(rolls,config,signal,n=>progress(info+' · '+n+'/'+rolls.length,n,rolls.length))
+        signal.throwIfAborted()
+        render(title,button('playback','‹ '+t('Wiedergabe'))+luckTable(playing,rolls,data,rows))
+      } else if (kind==='deep') {
+        const report=await study(current.decision.position,config,depth,signal)
+        signal.throwIfAborted()
+        compare(lastChoice,report)
+      } else {
+        const game=studyGame(draft)
+        const position=positionOf(game)
+        const report=await study(position,config,0,signal)
+        signal.throwIfAborted()
+        const result=report.results[0]
+        const played='moves' in result ? result.moves[0].steps : 'wait'
+        current={game,decision:{position,played,by:human,index:0},result,loss:0}
+        practice=game
+        selected=undefined
+        preferred=0
+        exercise()
       }
+      cancelStudy=undefined
+    } catch (error) {
+      if (signal.aborted) return
+      render(title,'<p role="alert">'+failureMessage(error)+'</p>'+button('resume',t('Erneut versuchen'))+button('cancel',t('Zurück')))
+      article.querySelector<HTMLButtonElement>('[data-action=cancel]')!.onclick=back
+      article.querySelector<HTMLButtonElement>('[data-action=resume]')!.onclick=()=>void optional(kind,depth)
     }
   }
 
@@ -417,17 +489,42 @@ export function openArchive(dialog: HTMLDialogElement, post: Post, finished?: Ga
       case 'group': group = groups[+index]; return detail()
       case 'detail': mode = 'match'; return detail()
       case 'game': {
-        const g = group[+index]
-        return render(t('Partie') + ' ' + g.number, button('detail','‹ ' + t('Partien')) + '<div class="board">' +
-          boardView(g).html + '</div><p>' + t('Du') + ' ' + score(g) + ' ' + player(g,cpu) + '</p>' + history(g))
+        playing=group[+index]
+        try { recording=timeline(playing) } catch (error) {
+          return render(t('Wiedergabe'),'<p role="alert">'+failureMessage(error)+'</p>'+button('detail',t('Zurück')))
+        }
+        frame=0
+        return showPlayback()
       }
+      case 'playback': return showPlayback()
+      case 'luck': return void optional('luck')
+      case 'deep': return void optional('deep',Number(index) as Depth)
+      case 'fast': return compare(lastChoice)
+      case 'editor': return edit(undefined,()=>void home())
+      case 'copy': return edit(frameGame(playing,recording.frames[frame]),showPlayback)
+      case 'clone': {
+        const original=current, answer=lastChoice
+        return edit(practice,()=>{
+          sandbox=false
+          start(entries.indexOf(original),false)
+          if (answer) compare(answer)
+        })
+      }
+      case 'edit': return showEditor()
+      case 'reset': draft=structuredClone(initial); return showEditor()
+      case 'leave': sandbox=false; return leaveEditor()
+      case 'retry':
+        practice.steps=[]
+        selected=undefined
+        preferred=0
+        return exercise()
       case 'practice': case 'analyze': return void analyze(name === 'practice')
       case 'filter': mine = !mine; return ranking()
-      case 'ranking': return ranking()
+      case 'ranking': return sandbox ? showEditor() : ranking()
       case 'view': case 'try': return start(+index,name === 'try')
       case 'undo': practice.steps.pop(); selected = undefined; return exercise(true)
-      case 'submit': return compare(practice.steps)
-      case 'take': case 'pass': case 'offer': case 'wait': return compare(name)
+      case 'submit': return compare(practice.steps,undefined,true)
+      case 'take': case 'pass': case 'offer': case 'wait': return compare(name,undefined,true)
     }
   }
   if (finished) {

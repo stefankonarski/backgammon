@@ -4,7 +4,7 @@ import { t, english, englishHelp, initLanguage, locale } from './i18n.js'
 import { storageKey as key, player, type Decision } from './archive.js'
 import { storeGame } from './library.js'
 import { boardView, button, dice, history, options, tap, matchTitle } from './board.js'
-import { comparison, type Report } from './analysis.js'
+import { thresholds, comparison, type Report } from './analysis.js'
 import { hints, highlights, topic } from './training.js'
 import { analyzeGame, labels, notation, openArchive } from './review.js'
 import {
@@ -508,7 +508,7 @@ async function coach(action: Action) {
     if (check !== request || game !== request.state) return
     times.trainer.push(performance.now()-start)
     const {loss,best} = comparison(decision,report.results[0])
-    if (loss < 2) return play(action)
+    if (loss < thresholds.mistake) return play(action)
     game.first ??= {}
     game.first[decision.index] ??= Array.isArray(played) ? [...played] : played
     save()

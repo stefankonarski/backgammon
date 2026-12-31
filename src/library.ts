@@ -79,3 +79,18 @@ export function cache(id: string, report: SavedReport) {
     return () => undefined
   })
 }
+
+// Separate namespace from archived game IDs. No schema migration is required.
+export function readStudy<T>(key: string) {
+  return transaction('reports','readonly',store => {
+    const request = store.get('study.' + key)
+    return () => request.result as T | undefined
+  })
+}
+
+export function saveStudy<T>(key: string, value: T) {
+  return transaction('reports','readwrite',store => {
+    store.put(value,'study.' + key)
+    return () => undefined
+  })
+}

@@ -44,7 +44,7 @@ Mit „3D“ wechselst du auch mitten im Zug oder in einer Übung zwischen der D
 
 ## Archiv und Statistik
 
-„Verlauf & Archiv“ → „Archiv & Statistik“ zeigt die abgeschlossenen Partien. Tippe auf ein Match und dann auf eine Partie, um Endstellung und Protokoll zu sehen. Die Statistik zählt jede Partie, jedes beendete Match und jeden Turniersieg oder jedes Ausscheiden einmal. Freie Spiele zählen als Partien. Bei den Verdopplungen steht die Aktion jeweils bei der Person, die angeboten, angenommen oder abgelehnt hat.
+„Verlauf & Archiv“ → „Archiv & Statistik“ zeigt die abgeschlossenen Partien. Tippe auf ein Match und dann auf eine Partie, um sie ohne Engine-Anfrage nachzuspielen. Mit **← →** wechselst du den Teilzug, mit **« »** den Wurf. Über den Schieberegler springst du zu einer beliebigen Stellung. Die automatische Wiedergabe lässt sich pausieren. Am Ende siehst du Ergebnis und Punktestand. Die Statistik zählt jede Partie, jedes beendete Match und jeden Turniersieg oder jedes Ausscheiden einmal. Freie Spiele zählen als Partien. Bei den Verdopplungen steht die Aktion jeweils bei der Person, die angeboten, angenommen oder abgelehnt hat.
 
 Das Archiv liest ältere Partien aus `backgammon.v1.<Partie-ID>` und speichert neue Partien in IndexedDB. Alte Protokolle ohne Gegnerprofil zählen für Mika auf Mittel. Das Archiv bleibt im Browserprofil. Für Computerzüge und Analysen sendet das Spiel Stellungen an den Server. Sichere sie vor dem Löschen der Websitedaten über „Exportieren“.
 
@@ -58,9 +58,33 @@ Unter „Neues Spiel“ lässt sich der Live-Trainer für Matches und Turniere e
 
 „Archiv & Statistik“ → „Mein Spielstil & Fortschritt“ zählt pro Entscheidung die erste Wahl und lässt erzwungene Züge aus. Endspiel umfasst Rennen und Stellungen mit allen eigenen Steinen im Heimfeld. Übrige Steinzüge zählen je nach offenem Stein in gegnerischer Zugrichtung zu Risiko oder Stellungsspiel. Ab zehn datierten Entscheidungen pro Thema vergleicht das Profil zwei gleich große aufeinanderfolgende Gruppen von jeweils bis zu 20 Entscheidungen. Die Themenübung priorisiert fällige Wiederholungen nach einem Tag bei Fehlern und sieben Tagen bei Erfolg. Übungsversuche bleiben lokal im Browser.
 
+## Würfelglück und Positionseditor
+
+„Würfelglück“ berechnet auf Wunsch für eine Punkte-Partie die geschätzte Gewinnchance nach dem besten Zug des tatsächlichen Wurfs und vergleicht sie mit dem Mittel aller 36 Würfe. Pasche zählen einfach, andere Zahlenpaare doppelt. Beim Eröffnungswurf zählen alle 30 Würfe ohne Gleichstand, einschließlich der Würfe, bei denen die Gegenseite beginnt. Die Berechnung erfolgt aus Sicht der tatsächlich beginnenden Seite. Bei erzwungenem Aussetzen wechselt das Zugrecht auf unverändertem Brett.
+
+Die Differenz mit Vorzeichen zählt bei der würfelnden Person als Glück. Der Entscheidungsverlust zeigt separat, wie viel der gewählte Zug oder die Cube-Entscheidung gekostet hat. Die Summen sind Schätzungen in Prozentpunkten und können über 100 liegen. Jeder fertig ausgewertete Wurf wird lokal gespeichert.
+
+Öffne im Archiv den „Positionseditor“ oder wähle in der Wiedergabe oder im Brettvergleich „Stellung bearbeiten“. Mit „Ausspielen“ legst du einen Stein ins Fach. Wähle eine Farbe und tippe auf ein Feld oder die Bar, um ihn wieder einzusetzen. Stelle Zugrecht, Wurf, Matchstand, Crawford und Cube ein. Lasse beide Würfel frei, um eine Verdopplung zu prüfen. Du übst aus Sicht der Seite am Zug. Laufende Partie, Statistik und Übungsverlauf bleiben unverändert.
+
+| Wiedergabe | Würfelglück | Positionseditor |
+| --- | --- | --- |
+| [![Wiedergabe](docs/screenshots/playback.jpg)](docs/screenshots/playback.jpg) | [![Wurf und Entscheidung](docs/screenshots/luck.jpg)](docs/screenshots/luck.jpg) | [![Positionseditor](docs/screenshots/editor.jpg)](docs/screenshots/editor.jpg) |
+
 ## Analyse und Übungen
 
 Wähle im Archiv ein Punkte-Match und tippe auf „Match analysieren“. Bei laufenden Matches kannst du die abgeschlossenen Partien einzeln im Protokoll ansehen und gemeinsam analysieren. „Fehler üben“ öffnet direkt eine zufällige eigene Fehlentscheidung. In der Rangliste wählst du über „Üben“ eine bestimmte Stellung. Die Übung arbeitet auf einer Kopie und zeigt die Lösung nach deiner Antwort. Im Brettvergleich kannst du zwischen der Ausgangsstellung, dem gespielten Zug und den Alternativen wechseln.
+
+Die blau gestrichelten Pfeile zeigen den gespielten Zug, die grünen durchgezogenen Pfeile die Empfehlung. Die Zahlen geben die Reihenfolge an. Tippe auf eine der beiden Karten und gehe mit **−** und **+** durch die Teilzüge. „Beide“ legt die Wege über die Ausgangsstellung.
+
+| Verlust in Prozentpunkten | Bewertung |
+| --- | --- |
+| 0 | Optimal |
+| Über 0 bis unter 0,5 | Gut |
+| 0,5 bis unter 2 | Ungenau |
+| 2 bis unter 5 | Fehler |
+| Ab 5 | Schwerer Fehler |
+
+Diese Grenzen dienen dem Training. Ab 0,5 Prozentpunkten zählt die Entscheidung im Fehlerprofil, ab 2 greift der Live-Trainer ein. Mit „Tiefenanalyse“ bewertest du alle legalen Steinzüge einer Stellung mit einem oder zwei Halbzügen oder eine Verdopplungsentscheidung mit drei Halbzügen. Die Ansicht zeigt die bisherige und neue Empfehlung sowie die Änderung der Gewinnchance. Die „Schnellanalyse“ bleibt separat gespeichert. Die Berechnung lässt sich abbrechen. Pro Engine-Prozess gilt ein Zeitlimit von 12 Sekunden.
 
 Der Browser rekonstruiert für jede Entscheidung die Stellung und sendet bis zu acht Stellungen pro Anfrage an `POST /analysis`. GNU Backgammon schätzt die Matchgewinnchance für alle legalen Zugergebnisse mit 0 Halbzügen Suchtiefe und für Würfelentscheidungen mit 2 Halbzügen. Bei Angeboten gilt die für die Gegenseite günstigste Antwort. Bei Annahme oder Ablehnung wechselt die Bewertung zur Perspektive der antwortenden Person. Die Differenz zur besten Option erscheint in Prozentpunkten. Abstände unter 0,5 Prozentpunkten gelten als knapp. Das ist eine Anzeigegrenze, kein statistisches Konfidenzintervall. Im freien Spiel gibt es kein Matchziel und damit keine Matchgewinnchance.
 

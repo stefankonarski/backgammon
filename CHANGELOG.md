@@ -1,3 +1,13 @@
+# Backgammon 1.2.0
+
+Pending public release.
+
+- Compare played and recommended moves using numbered arrows, match winning chances and five grades.
+- Step through both routes or replay an archived game one roll or checker move at a time.
+- Run a deeper GNU Backgammon evaluation for one decision and compare it with the original analysis.
+- Estimate dice luck separately from checker and cube decisions, with per-roll caching.
+- Edit and practice a position without changing the active game or training history.
+
 # Backgammon 1.1.0
 
 December 25, 2026.

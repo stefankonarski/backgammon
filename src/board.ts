@@ -1,5 +1,5 @@
 import { t } from './i18n.js'
-import { type Game, type Side, type Step, cpu, human, pips, remaining, moved, relative, continuations, strengths } from './game.js'
+import { type Game, type Side, type Step, cpu, human, pips, remaining, moved, relative, continuations, defaultOpponent, strengths } from './game.js'
 import { player as playerName } from './archive.js'
 import { rounds } from './tournament.js'
 
@@ -101,7 +101,7 @@ export function boardView(game: Game, selected?: number, steps = game.steps, int
   function player(side: Side) {
     const active = game.stage !== 'opening' && (game.stage === 'offered' ? game.turn !== side : game.turn === side)
     return `<div class="player ${active ? 'active' : ''}">${chip(game,side)}<div>${nameOf(side)}
-      <small>${pips(board, side)} Pips${side === cpu ? ' · ' + strengths[game.opponent.strength] : ''}</small></div><b>${game.score[side]}</b></div>`
+      <small>${pips(board, side)} Pips${side === cpu ? ' · ' + strengths[game.opponent?.strength ?? defaultOpponent.strength] : ''}</small></div><b>${game.score[side]}</b></div>`
   }
   const part = game.crawford ? 'Crawford' : t('Partie') + ' ' + game.number
   const heading = game.tournament
