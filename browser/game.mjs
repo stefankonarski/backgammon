@@ -16,6 +16,7 @@ async function exercise(page, engine) {
   }
   await page.goto(base)
   await page.waitForSelector('#board .row')
+  await page.evaluate(() => document.fonts.ready.then(() => true))
   const original = await state()
   const touch = engine === chromium ? await page.context().newCDPSession(page) : null
   for (const [lang,color] of [['de','white'],['en','black']]) {
@@ -28,7 +29,8 @@ async function exercise(page, engine) {
           rect(innerHeight <= 560 ? '.history' : 'h1').right <= rect('nav').left
       }),`overlap in ${lang} at ${width}`)
     }
-    await click('new')
+    // WebKit can still be laying out the board after the orientation changes.
+    await page.locator('[data-action="new"]').click({timeout:20000})
     await page.check(`input[value="${color}"]`)
     await page.selectOption('[name=target]','11')
     await click('match')

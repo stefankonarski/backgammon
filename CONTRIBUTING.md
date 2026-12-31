@@ -14,8 +14,8 @@ Include the browser, viewport, language, board design and steps to reproduce. Fo
 4. For UI changes, check both languages, both colors, portrait and landscape layouts and the 3D fallback. Keep persisted protocol values independent of display text.
 5. Explain the change and how you tested it in your pull request. Include screenshots for visible changes.
 
-For a local type check, use Node.js 24 and run `npm ci` followed by `npm run build`. Running `npm test` directly also requires GNU Backgammon at `/usr/games/gnubg`. The Dockerfile packages the static assets needed by the server.
+For a local type check, use Node.js 26 and run `npm ci` followed by `npm run build`. Running `npm test` directly also requires GNU Backgammon at `/usr/games/gnubg`. The Dockerfile packages the static assets needed by the server.
 
-With the Docker service running and Node.js 24 dependencies installed, run `npx playwright install --with-deps chromium webkit` and `npm run test:browser`. Set `BACKGAMMON_URL` to test another instance. The tests use isolated profiles and synthetic games, make real analysis requests and save screenshots in `browser-results/` on failure.
+With the Docker service running and Node.js 26 dependencies installed, run `npx playwright install --with-deps chromium webkit` and `npm run test:browser`. Set `BACKGAMMON_URL` to test another instance. The tests use isolated profiles and synthetic games, make real analysis requests and save screenshots in `browser-results/` on failure.
 
 Contributions are distributed under [GPL-3.0-or-later](LICENSE). Keep third-party licenses and attribution intact.
